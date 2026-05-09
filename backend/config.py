@@ -1,0 +1,25 @@
+import os
+from dotenv import load_dotenv
+load_dotenv()
+
+class Settings:
+    MONGODB_URL = os.getenv("MONGODB_URI", "mongodb+srv://ammahomefoods02_db_user:iXw5Vl5lf4h9tTxC@cluster0.ru4ke0a.mongodb.net/?appName=Cluster0")
+    DATABASE_NAME = os.getenv("DATABASE_NAME", "amma-home-pickles-app")
+    SECRET_KEY = os.getenv("SECRET_KEY", "amma_super_secret_key_1234567890_secure")
+    ALGORITHM = os.getenv("ALGORITHM", "HS256")
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10080"))
+    RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "rzp_test_SnC7TlJ4dZvNn6")
+    RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "ZGHG0NAu0E5I9mAZ4Z5f1ZlQ")
+    SMTP_EMAIL = os.getenv("SMTP_EMAIL", "ammahomefoods02@gmail.com")
+    SMTP_PASS = os.getenv("SMTP_PASS", "wacgpfdllgcteuue")
+    SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    MSG91_API_KEY = os.getenv("MSG91_API_KEY", "513957A58K1EmjKIV69f98da9P1")
+    MSG91_ROUTE = os.getenv("MSG91_ROUTE", "4")
+    MSG91_SENDER = os.getenv("MSG91_SENDER", "AMMAPK")
+    ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "ammahomefoods02@gmail.com")
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://192.168.0.100:8080")
+    BACKEND_URL = os.getenv("BACKEND_URL", "http://192.168.0.100:8000")
+    ENV = os.getenv("ENV", "development")
+
+settings = Settings()

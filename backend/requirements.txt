@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+pymongo
+motor
+python-dotenv
+pydantic[email]
+pyjwt
+passlib
+bcrypt
+python-multipart
+razorpay
+aiofiles
+httpx
+requests
+jinja2
+itsdangerous

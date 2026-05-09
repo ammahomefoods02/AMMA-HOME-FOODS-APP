@@ -1,0 +1,174 @@
+import { useNavigate } from 'react-router-dom';
+import { MapPin, Star, ChevronRight, Flame } from 'lucide-react';
+import { pickles, pindiVantalu } from '@/data/products';
+import ProductCard from '@/components/ProductCard';
+import BottomNav from '@/components/BottomNav';
+import { useEffect, useState } from "react";
+import { getUserLocation } from "@/utils/location.tsx";
+
+const categories = [
+  { id: 'pickles', name: 'Pickles', emoji: '🥒', path: '/pickles', count: pickles.length },
+  { id: 'pindi', name: 'Pindi Vantalu', emoji: '🍘', path: '/pindi-vantalu', count: pindiVantalu.length },
+];
+
+export default function Home() {
+  const navigate = useNavigate();
+  const bestSellers = [...pickles.slice(0, 3), ...pindiVantalu.slice(0, 2)];
+
+  const [locationText, setLocationText] = useState("Detecting location...");
+
+  useEffect(() => {
+   const loadLocation = async () => {
+    try {
+      const loc = await getUserLocation();
+      setLocationText(`${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`);
+    } catch {
+      setLocationText("Enable location");
+    }
+  };
+
+  loadLocation();
+}, []);
+
+  return (
+    <div className="pb-20 bg-background min-h-screen">
+      {/* Header */}
+      <div className="gradient-brand px-4 pt-3 pb-6 safe-top">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <MapPin size={16} className="text-brand-golden" />
+      <div>
+         <p
+           className="text-xs font-medium"
+           style={{ color: 'hsl(38 60% 80%)' }}
+         >
+           Deliver to
+         </p>
+
+          <p
+            className="text-sm font-bold"
+            style={{ color: 'hsl(40 100% 97%)' }}
+          >   
+            {locationText}
+          </p>
+        </div>
+          </div>
+          <button onClick={() => navigate('/profile')} className="w-9 h-9 rounded-full overflow-hidden border-2" style={{ borderColor: 'hsl(38 90% 50%)' }}>
+            <img src="/icon-192.png" alt="profile" className="w-full h-full object-cover" />
+          </button>
+        </div>
+
+        {/* Search */}
+        <button
+          onClick={() => navigate('/search')}
+          className="mt-4 w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-card/10 backdrop-blur-sm border border-border/20"
+        >
+          <span className="text-sm" style={{ color: 'hsl(38 60% 80%)' }}>Search pickles, snacks...</span>
+        </button>
+
+        {/* Banner */}
+        <div className="mt-4 rounded-2xl overflow-hidden relative h-36">
+          <img
+            src="https://www.ammahomepickles.in/assets/hero-pickles-BoanxIPh.jpg"
+            alt="Amma Home Pickles"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/60 to-transparent flex flex-col justify-center pl-4">
+            <p className="text-xs font-medium" style={{ color: 'hsl(38 90% 70%)' }}>★ 4.9 Rated by 500+ customers</p>
+            <h2 className="text-xl font-bold mt-1" style={{ color: 'hsl(40 100% 97%)' }}>Authentic<br/>Home Pickles</h2>
+            <button
+              onClick={() => navigate('/pickles')}
+              className="mt-2 gradient-golden text-accent-foreground text-xs font-bold px-4 py-1.5 rounded-lg w-fit active:scale-95 transition-transform"
+            >
+              Shop Now
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Categories */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-bold text-foreground">Categories</h2>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {categories.map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => navigate(cat.path)}
+              className="bg-card rounded-2xl p-4 border border-border flex items-center gap-3 active:scale-95 transition-transform"
+            >
+              <span className="text-3xl">{cat.emoji}</span>
+              <div className="text-left">
+                <p className="font-semibold text-sm text-foreground">{cat.name}</p>
+                <p className="text-xs text-muted-foreground">{cat.count} items</p>
+              </div>
+              <ChevronRight size={16} className="text-muted-foreground ml-auto" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Best Sellers */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center gap-2 mb-3">
+          <Flame size={20} className="text-brand-orange" />
+          <h2 className="text-lg font-bold text-foreground">Best Sellers</h2>
+        </div>
+        <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-2">
+          {bestSellers.map(p => (
+            <div key={p.id} className="min-w-[160px]">
+              <ProductCard product={p} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Pickles Section */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-bold text-foreground">🥒 Pickles</h2>
+          <button onClick={() => navigate('/pickles')} className="text-xs font-semibold text-accent">View All</button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {pickles.slice(0, 4).map(p => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </div>
+
+      {/* Pindi Vantalu Section */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-bold text-foreground">🍘 Pindi Vantalu</h2>
+          <button onClick={() => navigate('/pindi-vantalu')} className="text-xs font-semibold text-accent">View All</button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {pindiVantalu.slice(0, 4).map(p => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </div>
+
+      {/* Quality badges */}
+      <div className="px-4 mt-6 mb-4">
+        <div className="bg-brand-cream rounded-2xl p-4 grid grid-cols-3 gap-2 text-center">
+          <div>
+            <p className="text-2xl">🌿</p>
+            <p className="text-xs font-semibold text-foreground mt-1">100% Natural</p>
+          </div>
+          <div>
+            <p className="text-2xl">🛡️</p>
+            <p className="text-xs font-semibold text-foreground mt-1">Hygiene Certified</p>
+          </div>
+          <div>
+            <p className="text-2xl">⭐</p>
+            <p className="text-xs font-semibold text-foreground mt-1">Premium Quality</p>
+          </div>
+        </div>
+      </div>
+
+      <BottomNav />
+    </div>
+  );
+}
