@@ -18,15 +18,7 @@ class Settings:
     MSG91_ROUTE = os.getenv("MSG91_ROUTE", "4")
     MSG91_SENDER = os.getenv("MSG91_SENDER", "AMMAPK")
     ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "ammahomefoods02@gmail.com")
-   FRONTEND_URL = os.getenv(
-    "FRONTEND_URL",
-    "https://amma-home-foods-app.onrender.com"
-)
-
-BACKEND_URL = os.getenv(
-    "BACKEND_URL",
-    "https://amma-home-foods-app.onrender.com"
-)
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "https://amma-home-foods-app.onrender.com")
+    BACKEND_URL = os.getenv("BACKEND_URL", "https://amma-home-foods-app.onrender.com")
     ENV = os.getenv("ENV", "development")
-
-settings = Settings()
+    settings = Settings()
