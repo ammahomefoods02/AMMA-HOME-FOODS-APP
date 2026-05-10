@@ -21,4 +21,5 @@ class Settings:
     FRONTEND_URL = os.getenv("FRONTEND_URL", "https://amma-home-foods-app.onrender.com")
     BACKEND_URL = os.getenv("BACKEND_URL", "https://amma-home-foods-app.onrender.com")
     ENV = os.getenv("ENV", "development")
-    settings = Settings()
+
+settings = Settings()
