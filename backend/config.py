@@ -11,7 +11,7 @@ class Settings:
     RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "rzp_test_SnC7TlJ4dZvNn6")
     RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "ZGHG0NAu0E5I9mAZ4Z5f1ZlQ")
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "re_KamEW5bE_7DFGY2mjTzkC138P5bZ4ihZs")
-    RESEND_FROM = os.getenv("RESEND_FROM", "Amma Home Foods <onboarding@resend.dev>")
+    RESEND_FROM = os.getenv("RESEND_FROM", "Amma Home Foods <noreply@ammahomepickles.in>")
     MSG91_API_KEY = os.getenv("MSG91_API_KEY", "513957A58K1EmjKIV69f98da9P1")
     MSG91_ROUTE = os.getenv("MSG91_ROUTE", "4")
     MSG91_SENDER = os.getenv("MSG91_SENDER", "AMMAPK")
