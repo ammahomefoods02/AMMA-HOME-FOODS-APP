@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Settings:
-    MONGODB_URL = os.getenv("MONGODB_URI", "mongodb+srv://ammahomefoods02_db_user:xwZ8NCO39K9uorVu@cluster0.ru4ke0a.mongodb.net/?appName=Cluster0")
+    MONGODB_URL = os.getenv("MONGODB_URL", "mongodb+srv://ammahomefoods02_db_user:xwZ8NCO39K9uorVu@cluster0.ru4ke0a.mongodb.net/amma-home-pickles-app?retryWrites=true&w=majority&appName=Cluster0")
     DATABASE_NAME = os.getenv("DATABASE_NAME", "amma-home-pickles-app")
     SECRET_KEY = os.getenv("SECRET_KEY", "amma_super_secret_key_1234567890_secure")
     ALGORITHM = os.getenv("ALGORITHM", "HS256")
