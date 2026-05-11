@@ -360,12 +360,23 @@ async def logout(body: dict):
 
     return {"message": "Logout successful"}
 
-@router.get("/debug-db")
-async def debug_db():
+@router.get("/debug-otp/{email}")
+async def debug_otp(email: str):
+    record = await db.password_otps.find_one(
+        {"email": email},
+        sort=[("created_at", -1)]
+    )
+
+    if not record:
+        return {"found": False}
+
+    record["_id"] = str(record["_id"])
+
     return {
-        "database": settings.DATABASE_NAME,
-        "mongo_url_start": settings.MONGODB_URL[:35],
-        "users_count": await db.users.count_documents({}),
-        "password_otps_count": await db.password_otps.count_documents({}),
-        "signup_otps_count": await db.signup_otps.count_documents({}),
-    }    
+        "found": True,
+        "email": record["email"],
+        "otp": record["otp"],
+        "used": record["used"],
+        "expires_at": str(record["expires_at"]),
+        "created_at": str(record.get("created_at")),
+    }
