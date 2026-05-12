@@ -19,53 +19,102 @@ def order_number():
 
 @router.post("")
 async def place_order(body: OrderCreate, user: dict = Depends(get_current_user)):
+
     total = sum(i.price * i.quantity for i in body.items)
+
     on = order_number()
+
     doc = {
-        "user_id": user["sub"], "order_number": on, "total_amount": total,
-        "items": [i.model_dump() for i in body.items], "shipping": body.shipping.model_dump(),
-        "payment_method": body.payment_method, "payment_status": "pending",
-        "status": "pending", "notes": body.notes, "created_at": datetime.utcnow(),
+        "user_id": user["sub"],
+        "order_number": on,
+        "total_amount": total,
+
+        "items": [
+            i.model_dump()
+            for i in body.items
+        ],
+
+        "shipping": body.shipping.model_dump(),
+
+        "payment_method": body.payment_method,
+
+        "payment_status": "pending",
+
+        "status": "pending",
+
+        "notes": body.notes,
+
+        "created_at": datetime.utcnow(),
     }
+
     if body.payment_method == "razorpay":
+
         rz = create_order(total, on)
-        if rz: doc["razorpay_order_id"] = rz["id"]
+
+        if rz:
+            doc["razorpay_order_id"] = rz["id"]
+
     res = await db.orders.insert_one(doc)
 
-saved = await db.orders.find_one({"_id": res.inserted_id})
+    saved = await db.orders.find_one({
+        "_id": res.inserted_id
+    })
 
-try:
+    try:
 
-    shipment = create_shiprocket_order(saved)
+        shipment = create_shiprocket_order(saved)
 
-    if shipment:
+        if shipment:
 
-        await db.orders.update_one(
-            {"_id": res.inserted_id},
-            {
-                "$set": {
+            await db.orders.update_one(
+                {"_id": res.inserted_id},
+                {
+                    "$set": {
 
-                    "shiprocket_response": shipment,
+                        "shiprocket_response": shipment,
 
-                    "awb_code":
-                        shipment.get("awb_code"),
+                        "awb_code":
+                            shipment.get("awb_code"),
 
-                    "courier_name":
-                        shipment.get("courier_name"),
+                        "courier_name":
+                            shipment.get("courier_name"),
 
-                    "shiprocket_order_id":
-                        shipment.get("order_id")
+                        "shiprocket_order_id":
+                            shipment.get("order_id")
+                    }
                 }
-            }
-        )
+            )
 
-except Exception as e:
-    print("SHIPROCKET ERROR:", e)
-    await db.cart.delete_many({"user_id": user["sub"]})
-    send_order_email(user["email"], on, total)
-    send_order_sms(body.shipping.phone, on, total)
-    return {"id": str(res.inserted_id), "order_number": on, "razorpay_order_id": doc.get("razorpay_order_id"), "key_id": settings.RAZORPAY_KEY_ID}
+    except Exception as e:
 
+        print("SHIPROCKET ERROR:", e)
+
+    await db.cart.delete_many({
+        "user_id": user["sub"]
+    })
+
+    send_order_email(
+        user["email"],
+        on,
+        total
+    )
+
+    send_order_sms(
+        body.shipping.phone,
+        on,
+        total
+    )
+
+    return {
+        "id": str(res.inserted_id),
+        "order_number": on,
+        "razorpay_order_id":
+            doc.get("razorpay_order_id"),
+
+        "key_id":
+            settings.RAZORPAY_KEY_ID
+    }
+    
 @router.get("")
 async def my_orders(user: dict = Depends(get_current_user)):
     items = []
