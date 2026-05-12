@@ -9,6 +9,7 @@ from utils.razorpay_handler import create_order, verify_signature
 from utils.email_service import send_order_email
 from utils.sms_service import send_order_sms
 from config import settings
+from utils.shiprocket_service import create_shiprocket_order
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 db = AsyncIOMotorClient(settings.MONGODB_URL)[settings.DATABASE_NAME]
@@ -30,6 +31,36 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
         rz = create_order(total, on)
         if rz: doc["razorpay_order_id"] = rz["id"]
     res = await db.orders.insert_one(doc)
+
+saved = await db.orders.find_one({"_id": res.inserted_id})
+
+try:
+
+    shipment = create_shiprocket_order(saved)
+
+    if shipment:
+
+        await db.orders.update_one(
+            {"_id": res.inserted_id},
+            {
+                "$set": {
+
+                    "shiprocket_response": shipment,
+
+                    "awb_code":
+                        shipment.get("awb_code"),
+
+                    "courier_name":
+                        shipment.get("courier_name"),
+
+                    "shiprocket_order_id":
+                        shipment.get("order_id")
+                }
+            }
+        )
+
+except Exception as e:
+    print("SHIPROCKET ERROR:", e)
     await db.cart.delete_many({"user_id": user["sub"]})
     send_order_email(user["email"], on, total)
     send_order_sms(body.shipping.phone, on, total)

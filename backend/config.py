@@ -18,6 +18,10 @@ class Settings:
     ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "ammahomefoods02@gmail.com")
     FRONTEND_URL = os.getenv("FRONTEND_URL", "https://amma-home-foods-app.onrender.com")
     BACKEND_URL = os.getenv("BACKEND_URL", "https://amma-home-foods-app.onrender.com")
+    SHIPROCKET_EMAIL = os.getenv("SHIPROCKET_EMAIL", "silvansanni@gmail.com")
+    SHIPROCKET_PASSWORD = os.getenv("SHIPROCKET_PASSWORD", "^MPqBi@aDuPMio#32kvxMB!2P0Yz#r^Y")
+    SHIPROCKET_PICKUP_LOCATION = os.getenv("SHIPROCKET_PICKUP_LOCATION", "Business seller")
+    SHIPROCKET_WEBHOOK_TOKEN = os.getenv("SHIPROCKET_WEBHOOK_TOKEN", "0b99eb7536a8d6338cea5da2318e497f3d3ac3097fa76b2e")
     ENV = os.getenv("ENV", "development")
 
 settings = Settings()
