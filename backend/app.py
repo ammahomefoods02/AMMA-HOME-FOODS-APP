@@ -19,6 +19,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
     "https://ammahomepickles.in",
+    "https://www.ammahomepickles.in",
     "http://localhost:8080",
     "http://localhost:8081",
     "http://192.168.0.100:8080",
