@@ -77,7 +77,7 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
 
             send_order_email_with_pdfs(
                 user["email"],
-                user["full_name"],
+                user.get("full_name") or user.get("name") or user.get("email") or "Customer",
                 on,
                 total,
                 doc["items"],
@@ -151,7 +151,7 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
 
             send_order_email_with_pdfs(
                 user["email"],
-                user["full_name"],
+                user.get("full_name") or user.get("name") or user.get("email") or "Customer",
                 order["order_number"],
                 order["total_amount"],
                 order["items"],
