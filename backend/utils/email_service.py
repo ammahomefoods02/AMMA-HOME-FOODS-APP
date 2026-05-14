@@ -1,4 +1,5 @@
 import os
+import base64
 import resend
 from config import settings
 
@@ -31,10 +32,11 @@ def send_order_email_with_pdfs(
             file_path = os.path.join(INVOICE_DIR, file_name)
 
             if os.path.exists(file_path):
-                attachments.append({
-                    "filename": file_name,
-                    "path": file_path,
-                })
+                with open(file_path, "rb") as f:
+                    attachments.append({
+                        "filename": file_name,
+                        "content": base64.b64encode(f.read()).decode("utf-8"),
+                    })
 
         resend.Emails.send({
             "from": settings.RESEND_FROM,
