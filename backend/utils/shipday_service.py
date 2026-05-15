@@ -2,8 +2,8 @@ from shipday import Shipday
 from config import settings
 
 client = Shipday(
-    settings.SHIPDAY_API_KEY,
-    10000
+    api_key=settings.SHIPDAY_API_KEY,
+    timeout=10000
 )
 
 PICKUP_ADDRESS = """
