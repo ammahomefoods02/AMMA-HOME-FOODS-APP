@@ -163,73 +163,98 @@ async def google_login(body: dict):
     print("GOOGLE BODY KEYS:", body.keys())
     print("GOOGLE BODY:", body)
 
+    email = None
+    name = ""
+    picture = ""
+
     credential = body.get("credential")
 
-    if not credential:
-        raise HTTPException(400, "Google credential missing")
+    # WEBSITE FLOW
+    if credential:
 
-    try:
+        try:
 
-        idinfo = id_token.verify_oauth2_token(
-            credential,
-            google_requests.Request(),
-            settings.GOOGLE_CLIENT_ID
-        )
-        
-        email = idinfo.get("email")
-        name = idinfo.get("name", "")
-        picture = idinfo.get("picture", "")
+            idinfo = id_token.verify_oauth2_token(
+                credential,
+                google_requests.Request(),
+                settings.GOOGLE_CLIENT_ID
+            )
 
-        if not email:
-            raise HTTPException(400, "Email not found")
+            email = idinfo.get("email")
+            name = idinfo.get("name", "")
+            picture = idinfo.get("picture", "")
 
-        user = await db.users.find_one({"email": email})
+        except Exception as e:
 
-        if not user:
+            print("GOOGLE TOKEN VERIFY ERROR:", e)
 
-            res = await db.users.insert_one({
-                "email": email,
-                "full_name": name,
-                "phone": "",
-                "password": "",
-                "google": True,
-                "picture": picture,
-                "is_verified": True,
-                "created_at": datetime.utcnow(),
-            })
+            raise HTTPException(
+                status_code=400,
+                detail="Google token verification failed"
+            )
 
-            uid = str(res.inserted_id)
+    # APP FLOW
+    else:
 
-            user = await db.users.find_one({
-                "_id": res.inserted_id
-            })
+        email = body.get("email")
+        name = body.get("name", "")
+        picture = body.get("picture", "")
 
-        else:
+    if not email:
+        raise HTTPException(400, "email required")
 
-            uid = str(user["_id"])
+    user = await db.users.find_one({
+        "email": email
+    })
 
-        token = create_access_token({
-            "sub": uid,
-            "email": email
+    if not user:
+
+        res = await db.users.insert_one({
+            "email": email,
+            "full_name": name or email.split("@")[0],
+            "phone": "",
+            "password": "",
+            "google": True,
+            "picture": picture,
+            "is_verified": True,
+            "created_at": datetime.utcnow(),
         })
 
-        send_email(
-            email,
-            "Google Login Alert - Amma Home Pickles",
-            f"Hi {name or 'User'},\n\nYou logged into Amma Home Pickles using Google successfully.",
+        uid = str(res.inserted_id)
+
+        full_name = name or email.split("@")[0]
+
+        phone = ""
+
+    else:
+
+        uid = str(user["_id"])
+
+        full_name = user.get(
+            "full_name",
+            name or email.split("@")[0]
         )
 
-        return {
-            "access_token": token,
-            "user": {
-                "id": uid,
-                "email": email,
-                "full_name": user.get("full_name", name),
-                "phone": user.get("phone", ""),
-                "picture": picture,
-                "is_admin": email == settings.ADMIN_EMAIL,
-            },
-        }
+        phone = user.get("phone", "")
+
+        picture = user.get("picture", picture)
+
+    token = create_access_token({
+        "sub": uid,
+        "email": email
+    })
+
+    return {
+        "access_token": token,
+        "user": {
+            "id": uid,
+            "email": email,
+            "full_name": full_name,
+            "phone": phone,
+            "picture": picture,
+            "is_admin": email == settings.ADMIN_EMAIL,
+        },
+    }
 
     except Exception as e:
 
