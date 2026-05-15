@@ -4,7 +4,7 @@ from routes import auth, products, cart, orders, admin, contact
 from config import settings
 from pymongo import MongoClient
 from routes import auth, products, cart, orders, admin, contact, addresses
-from routes import shiprocket_webhook
+# from routes import shiprocket_webhook
 
 client = MongoClient(settings.MONGODB_URL)
 db = client[settings.DATABASE_NAME]
@@ -39,7 +39,7 @@ app.include_router(orders.router)
 app.include_router(admin.router)
 app.include_router(contact.router)
 app.include_router(addresses.router)
-app.include_router(shiprocket_webhook.router)
+# app.include_router(shiprocket_webhook.router)
 
 @app.get("/")
 async def root():

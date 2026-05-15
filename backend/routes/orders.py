@@ -8,7 +8,7 @@ from models import OrderCreate, RazorpayVerify
 from middleware.auth_middleware import get_current_user
 from utils.razorpay_handler import create_order, verify_signature
 from utils.sms_service import send_order_sms
-from utils.shiprocket_service import create_shiprocket_order
+from utils.shipday_service import create_shipday_order
 from utils.invoice_generator import create_order_pdfs
 from utils.email_service import send_order_email_with_pdfs
 from config import settings
@@ -48,23 +48,22 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
     res = await db.orders.insert_one(doc)
     saved = await db.orders.find_one({"_id": res.inserted_id})
 
+    # Shipday delivery creation
     try:
-        shipment = create_shiprocket_order(saved)
-        if shipment:
+        shipday = create_shipday_order(saved)
+
+        if shipday:
             await db.orders.update_one(
                 {"_id": res.inserted_id},
-                {"$set": {
-                    "shiprocket_response": shipment,
-                    "awb_code": shipment.get("awb_code"),
-                    "courier_name": shipment.get("courier_name"),
-                    "shiprocket_order_id": shipment.get("order_id"),
-                }},
+                {"$set": {"shipday_response": shipday}},
             )
+
     except Exception as e:
-        print("SHIPROCKET ERROR:", e)
+        print("SHIPDAY ERROR:", e)
 
     await db.cart.delete_many({"user_id": user["sub"]})
 
+    # COD email + PDFs only after COD order is placed
     if body.payment_method == "cod":
         try:
             saved = await db.orders.find_one({"_id": res.inserted_id})
@@ -106,15 +105,20 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
 @router.get("")
 async def my_orders(user: dict = Depends(get_current_user)):
     items = []
+
     async for o in db.orders.find({"user_id": user["sub"]}).sort("created_at", -1):
         o["_id"] = str(o["_id"])
         items.append(o)
+
     return items
 
 
 @router.get("/{order_id}")
 async def get_order(order_id: str, user: dict = Depends(get_current_user)):
-    o = await db.orders.find_one({"_id": ObjectId(order_id), "user_id": user["sub"]})
+    o = await db.orders.find_one(
+        {"_id": ObjectId(order_id), "user_id": user["sub"]}
+    )
+
     if not o:
         raise HTTPException(404)
 
@@ -132,16 +136,27 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
 
     await db.orders.update_one(
         {"_id": ObjectId(body.order_id), "user_id": user["sub"]},
-        {"$set": {
-            "razorpay_payment_id": body.razorpay_payment_id,
-            "payment_status": "paid" if ok else "failed",
-            "status": "confirmed" if ok else "pending",
-        }},
+        {
+            "$set": {
+                "razorpay_payment_id": body.razorpay_payment_id,
+                "payment_status": "paid" if ok else "failed",
+                "status": "confirmed" if ok else "pending",
+            }
+        },
     )
 
     if ok:
         try:
             order = await db.orders.find_one({"_id": ObjectId(body.order_id)})
+
+            # Send paid Razorpay order to Shipday
+            shipday = create_shipday_order(order)
+            if shipday:
+                await db.orders.update_one(
+                    {"_id": ObjectId(body.order_id)},
+                    {"$set": {"shipday_response": shipday}},
+                )
+
             pdfs = create_order_pdfs(order)
 
             await db.orders.update_one(
@@ -162,6 +177,6 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
             )
 
         except Exception as e:
-            print("RAZORPAY EMAIL/PDF ERROR:", e)
+            print("RAZORPAY EMAIL/PDF/SHIPDAY ERROR:", e)
 
     return {"verified": ok}
