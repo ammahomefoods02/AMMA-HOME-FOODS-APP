@@ -4,6 +4,8 @@ import random
 import requests
 import resend
 
+from fastapi import APIRouter, HTTPException, Request
+
 from fastapi import APIRouter, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
@@ -14,6 +16,9 @@ from config import settings
 
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
+
+from limiter import limiter
+from fastapi import Request
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -95,7 +100,8 @@ def send_welcome_sms(phone: str, name: str) -> None:
 
 
 @router.post("/signup")
-async def signup(body: UserSignup):
+@limiter.limit("5/minute")
+async def signup(request: Request, body: UserSignup):
     existing_user = await db.users.find_one({"email": body.email})
     if existing_user:
         raise HTTPException(400, "Email already registered")
@@ -132,7 +138,8 @@ async def signup(body: UserSignup):
 
 
 @router.post("/login")
-async def login(body: UserLogin):
+@limiter.limit("5/minute")
+async def login(request: Request, body: UserLogin):
     user = await db.users.find_one({"email": body.email})
 
     if not user or not pwd.verify(body.password, user.get("password", "")):
@@ -158,7 +165,8 @@ async def login(body: UserLogin):
     }
 
 @router.post("/google")
-async def google_login(body: dict):
+@limiter.limit("5/minute")
+async def google_login(request: Request, body: dict):
 
     print("GOOGLE BODY:", body)
 
@@ -254,7 +262,8 @@ async def google_login(body: dict):
     }
 
 @router.post("/send-signup-otp")
-async def send_signup_otp(body: SendSignupOtpRequest):
+@limiter.limit("5/minute")
+async def send_signup_otp(request: Request, body: SendSignupOtpRequest):
     existing_user = await db.users.find_one({"email": body.email})
     if existing_user:
         raise HTTPException(400, "Email already registered")
@@ -284,7 +293,8 @@ async def send_signup_otp(body: SendSignupOtpRequest):
 
 
 @router.post("/verify-signup-otp")
-async def verify_signup_otp(body: VerifySignupOtpRequest):
+@limiter.limit("5/minute")
+async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
     record = await db.signup_otps.find_one({
         "email": body.email,
         "otp": body.otp,
@@ -337,7 +347,8 @@ async def verify_signup_otp(body: VerifySignupOtpRequest):
 
 
 @router.post("/forgot-password")
-async def forgot_password(body: ForgotPasswordRequest):
+@limiter.limit("5/minute")
+async def forgot_password(request: Request, body: ForgotPasswordRequest):
     user = await db.users.find_one({"email": body.email})
     if not user:
         raise HTTPException(404, "Email not registered")
@@ -364,7 +375,8 @@ async def forgot_password(body: ForgotPasswordRequest):
 
 
 @router.post("/reset-password")
-async def reset_password(body: ResetPasswordRequest):
+@limiter.limit("5/minute")
+async def reset_password(request: Request, body: ResetPasswordRequest):
     record = await db.password_otps.find_one({
         "email": body.email,
         "otp": body.otp,
@@ -397,7 +409,8 @@ async def reset_password(body: ResetPasswordRequest):
 
 
 @router.post("/logout")
-async def logout(body: dict):
+@limiter.limit("5/minute")
+async def logout(request: Request, body: dict):
     email = body.get("email")
     name = body.get("name", "User")
 

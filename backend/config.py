@@ -7,7 +7,7 @@ class Settings:
     DATABASE_NAME = os.getenv("DATABASE_NAME", "amma-home-pickles-app")
     SECRET_KEY = os.getenv("SECRET_KEY", "amma_super_secret_key_1234567890_secure")
     ALGORITHM = os.getenv("ALGORITHM", "HS256")
-    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10080"))
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
     RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "rzp_test_SnC7TlJ4dZvNn6")
     RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "ZGHG0NAu0E5I9mAZ4Z5f1ZlQ")
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "re_KamEW5bE_7DFGY2mjTzkC138P5bZ4ihZs")

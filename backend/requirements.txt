@@ -18,3 +18,4 @@ resend
 shipday
 reportlab
 google-auth
+slowapi

@@ -4,8 +4,10 @@ from bson import ObjectId
 from models import OrderStatusUpdate
 from middleware.auth_middleware import require_admin
 from config import settings
+from fastapi import Depends
+from middleware.admin_middleware import get_admin_user
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
 db = AsyncIOMotorClient(settings.MONGODB_URL)[settings.DATABASE_NAME]
 
 @router.get("/orders")
