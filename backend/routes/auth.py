@@ -12,6 +12,9 @@ from models import UserSignup, UserLogin
 from utils.jwt_handler import create_access_token
 from config import settings
 
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -154,13 +157,11 @@ async def login(body: UserLogin):
         },
     }
 
-
-from google.oauth2 import id_token
-from google.auth.transport import requests
-
-
 @router.post("/google")
 async def google_login(body: dict):
+
+    print("GOOGLE BODY KEYS:", body.keys())
+    print("GOOGLE BODY:", body)
 
     credential = body.get("credential")
 
