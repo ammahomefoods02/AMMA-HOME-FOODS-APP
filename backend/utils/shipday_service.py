@@ -50,8 +50,8 @@ def create_shipday_order(order: dict):
             order.get("total_amount", 0),
     }
 
-    response = client.create_order(payload)
-
+    response = client.order_service.insert_order(payload)
+    
     print("SHIPDAY RESPONSE:", response)
 
     return response
