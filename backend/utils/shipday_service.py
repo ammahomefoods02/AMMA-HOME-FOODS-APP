@@ -29,10 +29,10 @@ def create_shipday_order(order: dict):
     }
 
     headers = {
-        "Authorization": settings.SHIPDAY_API_KEY,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
+    "Authorization": f"Basic {settings.SHIPDAY_API_KEY}",
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+}
 
     response = requests.post(
         "https://api.shipday.com/orders",
