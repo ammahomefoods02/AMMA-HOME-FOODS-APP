@@ -172,10 +172,10 @@ async def google_login(body: dict):
 
         idinfo = id_token.verify_oauth2_token(
             credential,
-            requests.Request(),
+            google_requests.Request(),
             settings.GOOGLE_CLIENT_ID
         )
-
+        
         email = idinfo.get("email")
         name = idinfo.get("name", "")
         picture = idinfo.get("picture", "")
