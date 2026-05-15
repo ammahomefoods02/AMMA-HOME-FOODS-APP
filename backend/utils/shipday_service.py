@@ -14,19 +14,28 @@ def create_shipday_order(order: dict):
     shipping = order.get("shipping", {})
 
     payload = {
-        "orderNumber": order.get("order_number"),
-        "customerName": shipping.get("name") or "Customer",
-        "customerAddress": shipping.get("address"),
-        "customerPhoneNumber": "+91" + str(shipping.get("phone", "")).replace("+91", ""),
-        "restaurantName": "AMMA HOME FOODS",
-        "restaurantAddress": PICKUP_ADDRESS,
-        "restaurantPhoneNumber": "+916300787801",
-        "orderItem": ", ".join([
-            f"{i.get('name') or i.get('product_id')} x{i.get('quantity', 1)}"
-            for i in order.get("items", [])
-        ]),
-        "totalOrderCost": order.get("total_amount", 0),
-    }
+    "orderNumber": str(order.get("order_number")),
+
+    "customer": {
+        "name": shipping.get("name") or "Customer",
+        "address": shipping.get("address"),
+        "phoneNumber":
+            "+91" + str(shipping.get("phone", "")).replace("+91", ""),
+    },
+
+    "restaurant": {
+        "name": "AMMA HOME FOODS",
+        "address": PICKUP_ADDRESS,
+        "phoneNumber": "+916300787801",
+    },
+
+    "orderItem": ", ".join([
+        f"{i.get('name') or i.get('product_id')} x{i.get('quantity', 1)}"
+        for i in order.get("items", [])
+    ]),
+
+    "totalOrderCost": float(order.get("total_amount", 0))
+}
 
     headers = {
     "Authorization": f"Basic {settings.SHIPDAY_API_KEY}",
