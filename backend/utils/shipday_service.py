@@ -1,5 +1,10 @@
-import requests
+from shipday import Shipday
 from config import settings
+
+client = Shipday(
+    settings.SHIPDAY_API_KEY,
+    10000
+)
 
 PICKUP_ADDRESS = """
 H.No: 1-36/1/11/RRNC/2
@@ -7,7 +12,7 @@ MS PLAZA Opposite HDFC Bank
 Ameenpur Main Road
 Rajender Reddy Nagar Colony
 Chanda Nagar, Ameenpur
-Telangana - 500001
+Telangana - 500050
 """
 
 def create_shipday_order(order: dict):
@@ -45,21 +50,8 @@ def create_shipday_order(order: dict):
             order.get("total_amount", 0),
     }
 
-    headers = {
-        "Authorization": settings.SHIPDAY_API_KEY,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
+    response = client.create_order(payload)
 
-    }
+    print("SHIPDAY RESPONSE:", response)
 
-    response = requests.post(
-        "https://api.shipday.com/orders",
-        json=payload,
-        headers=headers,
-        timeout=20
-    )
-
-    print("SHIPDAY STATUS:", response.status_code)
-    print("SHIPDAY RESPONSE:", response.text)
-
-    return response.json()
+    return response

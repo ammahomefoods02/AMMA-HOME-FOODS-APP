@@ -15,4 +15,5 @@ requests
 jinja2
 itsdangerous
 resend
+shipday
 reportlab
