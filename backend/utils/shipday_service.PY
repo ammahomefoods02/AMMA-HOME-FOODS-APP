@@ -7,7 +7,7 @@ MS PLAZA Opposite HDFC Bank
 Ameenpur Main Road
 Rajender Reddy Nagar Colony
 Chanda Nagar, Ameenpur
-Telangana - 500050
+Telangana - 500001
 """
 
 def create_shipday_order(order: dict):
