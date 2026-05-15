@@ -20,6 +20,7 @@ class Settings:
     BACKEND_URL = os.getenv("BACKEND_URL", "https://amma-home-foods-app.onrender.com")
     #SHIPROCKET_EMAIL = os.getenv("SHIPROCKET_EMAIL", "ammahomefoods02@gmail.com")
     SHIPDAY_API_KEY = os.getenv("SHIPDAY_API_KEY", "zUv3cIzQNp.sNbX9NqLtF0I6pbzLYdB")
+    SHIPDAY_BASE_URL= os.getenv("SHIPDAY_BASE_URL", "https://api.shipday.com")
     ENV = os.getenv("ENV", "development")
     #SHIPROCKET_PASSWORD = os.getenv("SHIPROCKET_PASSWORD", "^MPqBi@aDuPMio#32kvxMB!2P0Yz#r^Y")
     #SHIPROCKET_PICKUP_LOCATION = os.getenv("SHIPROCKET_PICKUP_LOCATION", "Business seller")
