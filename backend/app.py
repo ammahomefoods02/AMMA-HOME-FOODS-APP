@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routes import auth, products, cart, orders, admin, contact
+from routes import auth, products, cart, orders, admin, contact, shipday_webhook,
 from config import settings
 from pymongo import MongoClient
 from routes import auth, products, cart, orders, admin, contact, addresses
@@ -40,7 +40,7 @@ app.include_router(admin.router)
 app.include_router(contact.router)
 app.include_router(addresses.router)
 # app.include_router(shiprocket_webhook.router)
-
+app.include_router(shipday_webhook.router)
 @app.get("/")
 async def root():
     return {"name": "Amma Home Pickles API", "status": "ok", "env": settings.ENV}
