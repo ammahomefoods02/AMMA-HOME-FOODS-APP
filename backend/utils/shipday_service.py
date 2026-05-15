@@ -46,7 +46,7 @@ def create_shipday_order(order: dict):
     }
 
     headers = {
-        "Authorization": f"Bearer {settings.SHIPDAY_API_KEY}",
+        "Authorization": settings.SHIPDAY_API_KEY,
         "Content-Type": "application/json",
         "Accept": "application/json",
 
