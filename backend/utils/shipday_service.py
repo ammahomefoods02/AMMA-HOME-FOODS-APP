@@ -26,11 +26,14 @@ def create_shipday_order(order: dict):
         "restaurantAddress": PICKUP_ADDRESS,
         "restaurantPhoneNumber": "+916300787801",
 
-        "orderItem": ", ".join(
-            f"{i.get('name') or i.get('product_id') or 'Item'} x{i.get('quantity', 1)}"
-            for i in items
-        ) or "Food Items",
-
+        "orderItem": [
+    {
+        "name": i.get("name") or i.get("product_id") or "Item",
+        "quantity": int(i.get("quantity", 1)),
+        "unitPrice": float(i.get("price", 0))
+    }
+    for i in items
+],
         "totalOrderCost": float(order.get("total_amount") or 0),
         "paymentMethod": "cash" if order.get("payment_method") == "cod" else "card",
 
