@@ -1,5 +1,4 @@
 import requests
-from datetime import datetime, timedelta
 from config import settings
 
 PICKUP_ADDRESS = (
@@ -15,9 +14,6 @@ def clean_phone(phone):
 def create_shipday_order(order: dict):
     shipping = order.get("shipping", {}) or {}
     items = order.get("items", []) or []
-
-    pickup_time = (datetime.utcnow() + timedelta(minutes=30)).isoformat()
-    delivery_time = (datetime.utcnow() + timedelta(hours=2)).isoformat()
 
     payload = {
         "orderNumber": str(order.get("order_number") or order.get("_id")),
@@ -38,8 +34,7 @@ def create_shipday_order(order: dict):
         "totalOrderCost": float(order.get("total_amount") or 0),
         "paymentMethod": "cash" if order.get("payment_method") == "cod" else "card",
 
-        "expectedPickupTime": pickup_time,
-        "expectedDeliveryDate": delivery_time,
+    
     }
 
     headers = {
