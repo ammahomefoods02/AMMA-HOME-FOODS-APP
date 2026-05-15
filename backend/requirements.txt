@@ -17,3 +17,4 @@ itsdangerous
 resend
 shipday
 reportlab
+google-auth

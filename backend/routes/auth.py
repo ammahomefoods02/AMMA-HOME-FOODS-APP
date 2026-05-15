@@ -155,53 +155,89 @@ async def login(body: UserLogin):
     }
 
 
+from google.oauth2 import id_token
+from google.auth.transport import requests
+
+
 @router.post("/google")
 async def google_login(body: dict):
-    email = body.get("email")
-    name = body.get("name", "")
-    phone = body.get("phone", "")
 
-    if not email:
-        raise HTTPException(400, "email required")
+    credential = body.get("credential")
 
-    user = await db.users.find_one({"email": email})
+    if not credential:
+        raise HTTPException(400, "Google credential missing")
 
-    if not user:
-        res = await db.users.insert_one({
-            "email": email,
-            "full_name": name,
-            "phone": phone,
-            "password": "",
-            "google": True,
-            "is_verified": True,
-            "created_at": datetime.utcnow(),
+    try:
+
+        idinfo = id_token.verify_oauth2_token(
+            credential,
+            requests.Request(),
+            settings.GOOGLE_CLIENT_ID
+        )
+
+        email = idinfo.get("email")
+        name = idinfo.get("name", "")
+        picture = idinfo.get("picture", "")
+
+        if not email:
+            raise HTTPException(400, "Email not found")
+
+        user = await db.users.find_one({"email": email})
+
+        if not user:
+
+            res = await db.users.insert_one({
+                "email": email,
+                "full_name": name,
+                "phone": "",
+                "password": "",
+                "google": True,
+                "picture": picture,
+                "is_verified": True,
+                "created_at": datetime.utcnow(),
+            })
+
+            uid = str(res.inserted_id)
+
+            user = await db.users.find_one({
+                "_id": res.inserted_id
+            })
+
+        else:
+
+            uid = str(user["_id"])
+
+        token = create_access_token({
+            "sub": uid,
+            "email": email
         })
-        uid = str(res.inserted_id)
-        full_name = name
-    else:
-        uid = str(user["_id"])
-        full_name = user.get("full_name", name)
-        phone = user.get("phone", "")
 
-    token = create_access_token({"sub": uid, "email": email})
+        send_email(
+            email,
+            "Google Login Alert - Amma Home Pickles",
+            f"Hi {name or 'User'},\n\nYou logged into Amma Home Pickles using Google successfully.",
+        )
 
-    send_email(
-        email,
-        "Google Login Alert - Amma Home Pickles",
-        f"Hi {full_name or 'User'},\n\nYou logged into Amma Home Pickles using Google successfully.",
-    )
+        return {
+            "access_token": token,
+            "user": {
+                "id": uid,
+                "email": email,
+                "full_name": user.get("full_name", name),
+                "phone": user.get("phone", ""),
+                "picture": picture,
+                "is_admin": email == settings.ADMIN_EMAIL,
+            },
+        }
 
-    return {
-        "access_token": token,
-        "user": {
-            "id": uid,
-            "email": email,
-            "full_name": full_name,
-            "phone": phone,
-            "is_admin": email == settings.ADMIN_EMAIL,
-        },
-    }
+    except Exception as e:
 
+        print("GOOGLE LOGIN ERROR:", e)
+
+        raise HTTPException(
+            status_code=400,
+            detail="Google login failed"
+        )
 
 @router.post("/send-signup-otp")
 async def send_signup_otp(body: SendSignupOtpRequest):
