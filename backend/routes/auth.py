@@ -160,7 +160,6 @@ async def login(body: UserLogin):
 @router.post("/google")
 async def google_login(body: dict):
 
-    print("GOOGLE BODY KEYS:", body.keys())
     print("GOOGLE BODY:", body)
 
     email = None
@@ -169,7 +168,6 @@ async def google_login(body: dict):
 
     credential = body.get("credential")
 
-    # WEBSITE FLOW
     if credential:
 
         try:
@@ -193,7 +191,6 @@ async def google_login(body: dict):
                 detail="Google token verification failed"
             )
 
-    # APP FLOW
     else:
 
         email = body.get("email")
@@ -255,15 +252,6 @@ async def google_login(body: dict):
             "is_admin": email == settings.ADMIN_EMAIL,
         },
     }
-
-    except Exception as e:
-
-        print("GOOGLE LOGIN ERROR:", e)
-
-        raise HTTPException(
-            status_code=400,
-            detail="Google login failed"
-        )
 
 @router.post("/send-signup-otp")
 async def send_signup_otp(body: SendSignupOtpRequest):
