@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routes import auth, products, cart, orders, admin, contact, shipday_webhook,
+from routes import auth, products, cart, orders, admin, contact, shipday_webhook
 from config import settings
 from pymongo import MongoClient
 from routes import auth, products, cart, orders, admin, contact, addresses
