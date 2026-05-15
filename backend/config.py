@@ -21,6 +21,7 @@ class Settings:
     #SHIPROCKET_EMAIL = os.getenv("SHIPROCKET_EMAIL", "ammahomefoods02@gmail.com")
     SHIPDAY_API_KEY = os.getenv("SHIPDAY_API_KEY", "zUv3cIzQNp.sNbX9NqLtF0I6pbzLYdB")
     SHIPDAY_BASE_URL= os.getenv("SHIPDAY_BASE_URL", "https://api.shipday.com")
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "535089149968-djh5r9kvh6eikgdfceakmk256qfd8cba.apps.googleusercontent.com")
     ENV = os.getenv("ENV", "development")
     #SHIPROCKET_PASSWORD = os.getenv("SHIPROCKET_PASSWORD", "^MPqBi@aDuPMio#32kvxMB!2P0Yz#r^Y")
     #SHIPROCKET_PICKUP_LOCATION = os.getenv("SHIPROCKET_PICKUP_LOCATION", "Business seller")
