@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,19 +10,29 @@ import {
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 
+type SavedAddress = {
+  _id?: string;
+  user_id?: string;
+  name?: string;
+  phone?: string;
+  house: string;
+  street: string;
+  city: string;
+  state?: string;
+  pincode: string;
+  landmark?: string;
+  lat?: number | null;
+  lng?: number | null;
+  is_default?: boolean;
+};
+
 export default function Checkout() {
   const navigate = useNavigate();
   const { items, totalPrice, clearCart } = useCart();
   const { user, addOrder } = useAuth();
 
-  const [step, setStep] = useState<"address" | "payment" | "success">(
-    "address"
-  );
-
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "razorpay">(
-    "cod"
-  );
-
+  const [step, setStep] = useState<"address" | "payment" | "success">("address");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "razorpay">("cod");
   const [orderResult, setOrderResult] = useState<{ id: string } | null>(null);
 
   const [deliveryLat, setDeliveryLat] = useState<number | null>(null);
@@ -36,14 +46,32 @@ export default function Checkout() {
   const [city, setCity] = useState("");
   const [pincode, setPincode] = useState("");
   const [landmark, setLandmark] = useState("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+
+  useEffect(() => {
+  const fetchSavedAddresses = async () => {
+    if (!user?.id) return;
+
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/addresses/${user.id}`
+      );
+
+      const data = await res.json();
+
+      setSavedAddresses(data.addresses || []);
+    } catch {
+      setSavedAddresses([]);
+    }
+  };
+
+  fetchSavedAddresses();
+}, [user?.id]);
 
   if (!user) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6">
-        <h2 className="text-xl font-bold text-foreground">
-          Please login first
-        </h2>
-
+        <h2 className="text-xl font-bold text-foreground">Please login first</h2>
         <p className="text-sm text-muted-foreground mt-2">
           You need to be logged in to checkout
         </p>
@@ -67,150 +95,45 @@ export default function Checkout() {
     landmark ? `, ${landmark}` : ""
   }, ${city} - ${pincode}`;
 
-  const handlePlaceOrder = async () => {
+  const saveAddressToMongoDB = async () => {
+  if (!user?.id) return;
 
-  if (placingOrder) return;
-
-  setPlacingOrder(true);
-
-  try {
-      const token = localStorage.getItem("token");
-
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/orders`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-
-        body: JSON.stringify({
-          items: items.map((i) => ({
-            product_id: i.product.id,
-            weight: i.variant.weight,
-            price: i.variant.price,
-            quantity: i.quantity,
-          })),
-
-          shipping: {
-            name: user.name,
-            phone: user.phone,
-            address: fullAddress,
-            city,
-            pincode,
-          },
-
-          payment_method: paymentMethod,
-          notes:
-            deliveryLat && deliveryLng
-              ? `Live location: ${deliveryLat}, ${deliveryLng}`
-              : "",
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        alert(JSON.stringify(data, null, 2));
-        return;
-      }
-
-      if (paymentMethod === "razorpay") {
-  if (!window.Razorpay) {
-    alert("Razorpay failed to load. Please check internet connection.");
-    return;
-  }
-
-  const options = {
-    key: data.key_id,
-    amount: totalPrice * 100,
-    currency: "INR",
-    name: "Amma Home Foods",
-    description: "Order Payment",
-    order_id: data.razorpay_order_id,
-
-    handler: async function (response: {
-      razorpay_order_id: string;
-      razorpay_payment_id: string;
-      razorpay_signature: string;
-    }) {
-      const verifyRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/orders/verify-payment`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            order_id: data.id,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-          }),
-        }
-      );
-
-      const verifyData = await verifyRes.json();
-
-      if (!verifyData.verified) {
-        alert("Payment verification failed");
-        return;
-      }
-
-      clearCart();
-      setOrderResult({ id: data.order_number });
-      setStep("success");
-    },
-
-    prefill: {
-      name: user.name,
-      contact: user.phone,
-    },
-
-    theme: {
-      color: "#f97316",
-    },
-  };
-
-  const razor = new window.Razorpay(options);
-  razor.open();
-  return;
-}
-     
-      const localOrder = addOrder({
-        items: items.map((i) => ({
-          name: i.product.name,
-          weight: i.variant.weight,
-          price: i.variant.price,
-          quantity: i.quantity,
-          image: i.product.image,
-        })),
-
-        total: totalPrice,
-        address: fullAddress,
-        paymentMethod,
-      });
-
-      setOrderResult({
-        id: data.order_number || localOrder.id,
-      });
-
-      clearCart();
-      setStep("success");
-    } catch (err) {
-  console.error(err);
-
-  alert(
-    err instanceof Error
-      ? err.message
-      : "Order placement failed"
+  const alreadyExists = savedAddresses.some(
+    (a) =>
+      a.house === house &&
+      a.street === street &&
+      a.city === city &&
+      a.pincode === pincode
   );
 
-} finally {
+  if (alreadyExists) return;
 
-  setPlacingOrder(false);
+  const res = await fetch(`${import.meta.env.VITE_API_URL}/addresses/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      user_id: user.id,
+      name: user.name,
+      phone: user.phone,
+      house,
+      street,
+      city,
+      state: "Telangana",
+      pincode,
+      landmark,
+      lat: deliveryLat,
+      lng: deliveryLng,
+      is_default: savedAddresses.length === 0,
+    }),
+  });
 
-}
+  const data = await res.json();
+
+  if (data.address) {
+    setSavedAddresses((prev) => [data.address, ...prev]);
+  }
 };
 
   const useCheckoutLocation = () => {
@@ -230,10 +153,145 @@ export default function Checkout() {
       () => {
         setLocationStatus("Location permission denied");
       },
-      {
-        enableHighAccuracy: true,
-      }
+      { enableHighAccuracy: true }
     );
+  };
+
+  const handlePlaceOrder = async () => {
+    if (placingOrder) return;
+
+    setPlacingOrder(true);
+
+    try {
+      const token = localStorage.getItem("token");
+
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          items: items.map((i) => ({
+            product_id: i.product.id,
+            weight: i.variant.weight,
+            price: i.variant.price,
+            quantity: i.quantity,
+          })),
+          shipping: {
+            name: user.name,
+            phone: user.phone,
+            address: fullAddress,
+            city,
+            pincode,
+          },
+          payment_method: paymentMethod,
+          notes:
+            deliveryLat && deliveryLng
+              ? `Live location: ${deliveryLat}, ${deliveryLng}`
+              : "",
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(JSON.stringify(data, null, 2));
+        return;
+      }
+
+      if (paymentMethod === "razorpay") {
+        if (!window.Razorpay) {
+          alert("Razorpay failed to load. Please check internet connection.");
+          return;
+        }
+
+        const options = {
+          key: data.key_id,
+          amount: totalPrice * 100,
+          currency: "INR",
+          name: "Amma Home Foods",
+          description: "Order Payment",
+          order_id: data.razorpay_order_id,
+
+          handler: async function (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) {
+            const verifyRes = await fetch(
+              `${import.meta.env.VITE_API_URL}/orders/verify-payment`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  order_id: data.id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              }
+            );
+
+            const verifyData = await verifyRes.json();
+
+            if (!verifyData.verified) {
+              alert("Payment verification failed");
+              return;
+            }
+
+            await saveAddressToMongoDB();
+            clearCart();
+            setOrderResult({ id: data.order_number });
+            setStep("success");
+            window.scrollTo(0, 0);
+          },
+
+          prefill: {
+            name: user.name,
+            contact: user.phone,
+          },
+
+          theme: {
+            color: "#f97316",
+          },
+        };
+
+        const razor = new window.Razorpay(options);
+        razor.open();
+        return;
+      }
+
+      const localOrder = addOrder({
+        items: items.map((i) => ({
+          name: i.product.name,
+          weight: i.variant.weight,
+          price: i.variant.price,
+          quantity: i.quantity,
+          image: i.product.image,
+        })),
+        total: totalPrice,
+        address: fullAddress,
+        paymentMethod,
+      });
+
+      await saveAddressToMongoDB();
+      clearCart();
+      setOrderResult({
+        id: data.order_number || localOrder.id,
+      });
+      setStep("success");
+      window.scrollTo(0, 0);
+    } catch (err) {
+      console.error(err);
+
+      alert(err instanceof Error ? err.message : "Order placement failed");
+    } finally {
+      setPlacingOrder(false);
+    }
   };
 
   if (step === "success") {
@@ -249,10 +307,8 @@ export default function Checkout() {
 
         <p className="text-sm text-muted-foreground mt-2 text-center">
           Your order{" "}
-          <span className="font-bold text-accent">
-            {orderResult?.id}
-          </span>{" "}
-          has been placed successfully.
+          <span className="font-bold text-accent">{orderResult?.id}</span> has
+          been placed successfully.
         </p>
 
         <p className="text-xs text-muted-foreground mt-1">
@@ -280,16 +336,10 @@ export default function Checkout() {
     <div className="min-h-screen bg-background pb-24">
       <div className="gradient-brand px-4 pt-3 pb-4 safe-top flex items-center gap-3">
         <button onClick={() => navigate(-1)} className="p-1">
-          <ArrowLeft
-            size={22}
-            style={{ color: "hsl(40 100% 97%)" }}
-          />
+          <ArrowLeft size={22} style={{ color: "hsl(40 100% 97%)" }} />
         </button>
 
-        <h1
-          className="text-lg font-bold"
-          style={{ color: "hsl(40 100% 97%)" }}
-        >
+        <h1 className="text-lg font-bold" style={{ color: "hsl(40 100% 97%)" }}>
           Checkout
         </h1>
       </div>
@@ -315,16 +365,11 @@ export default function Checkout() {
           <div className="space-y-4 animate-slide-up">
             <div className="flex items-center gap-2">
               <MapPin size={20} className="text-accent" />
-              <h2 className="font-bold text-foreground">
-                Delivery Address
-              </h2>
+              <h2 className="font-bold text-foreground">Delivery Address</h2>
             </div>
 
             <div>
-              <label className="text-sm text-muted-foreground">
-                Full Name
-              </label>
-
+              <label className="text-sm text-muted-foreground">Full Name</label>
               <input
                 className="w-full mt-1 px-4 py-3 rounded-xl border border-border bg-card text-foreground text-sm"
                 value={user.name}
@@ -333,16 +378,43 @@ export default function Checkout() {
             </div>
 
             <div>
-              <label className="text-sm text-muted-foreground">
-                Phone
-              </label>
-
+              <label className="text-sm text-muted-foreground">Phone</label>
               <input
                 className="w-full mt-1 px-4 py-3 rounded-xl border border-border bg-card text-foreground text-sm"
                 value={user.phone}
                 readOnly
               />
             </div>
+
+            {savedAddresses.length > 0 && (
+              <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
+                <p className="font-bold text-sm text-foreground">
+                  Saved Addresses
+                </p>
+
+                {savedAddresses.map((a, index) => (
+                  <button
+                    key={index}
+                    onClick={() => {
+                      setHouse(a.house || "");
+                      setStreet(a.street || "");
+                      setCity(a.city || "");
+                      setPincode(a.pincode || "");
+                      setLandmark(a.landmark || "");
+                    }}
+                    className="w-full text-left border border-border rounded-xl p-3 active:scale-[0.98]"
+                  >
+                    <p className="font-semibold text-sm">
+                      {a.is_default ? "Default Address" : "Saved Address"}
+                    </p>
+
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {a.house}, {a.street}, {a.city} - {a.pincode}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
               <p className="font-bold text-sm text-foreground">
@@ -396,8 +468,8 @@ export default function Checkout() {
               </p>
 
               <p className="text-xs text-muted-foreground">
-                If you are ordering from a different place, enable live
-                location so our delivery team can find you correctly.
+                If you are ordering from a different place, enable live location
+                so our delivery team can find you correctly.
               </p>
 
               <button
@@ -416,20 +488,14 @@ export default function Checkout() {
 
               {deliveryLat && deliveryLng && (
                 <p className="text-xs text-muted-foreground">
-                  Location: {deliveryLat.toFixed(5)},{" "}
-                  {deliveryLng.toFixed(5)}
+                  Location: {deliveryLat.toFixed(5)}, {deliveryLng.toFixed(5)}
                 </p>
               )}
             </div>
 
             <button
               onClick={() => setStep("payment")}
-              disabled={
-                !house ||
-                !street ||
-                !city ||
-                pincode.length !== 6
-              }
+              disabled={!house || !street || !city || pincode.length !== 6}
               className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl disabled:opacity-50 active:scale-95 transition-transform"
             >
               Continue to Payment
@@ -441,9 +507,7 @@ export default function Checkout() {
           <div className="space-y-4 animate-slide-up">
             <div className="flex items-center gap-2">
               <CreditCard size={20} className="text-accent" />
-              <h2 className="font-bold text-foreground">
-                Payment Method
-              </h2>
+              <h2 className="font-bold text-foreground">Payment Method</h2>
             </div>
 
             <button
@@ -515,16 +579,16 @@ export default function Checkout() {
             </div>
 
             <button
-  onClick={handlePlaceOrder}
-  disabled={placingOrder}
-  className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl active:scale-95 transition-transform disabled:opacity-60"
->
-  {placingOrder
-    ? "Placing Order..."
-    : paymentMethod === "cod"
-      ? "Place Order (COD)"
-      : `Pay ₹${totalPrice}`}
-</button>
+              onClick={handlePlaceOrder}
+              disabled={placingOrder}
+              className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl active:scale-95 transition-transform disabled:opacity-60"
+            >
+              {placingOrder
+                ? "Placing Order..."
+                : paymentMethod === "cod"
+                ? "Place Order (COD)"
+                : `Pay ₹${totalPrice}`}
+            </button>
           </div>
         )}
       </div>

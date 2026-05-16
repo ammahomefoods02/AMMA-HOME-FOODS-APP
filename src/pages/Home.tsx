@@ -16,8 +16,16 @@ export default function Home() {
   const bestSellers = [...pickles.slice(0, 3), ...pindiVantalu.slice(0, 2)];
 
   const [locationText, setLocationText] = useState("Detecting location...");
+  const [showLocationPopup, setShowLocationPopup] = useState(false);
 
   useEffect(() => {
+
+   const savedAddress = localStorage.getItem("selected_address");
+
+  if (!savedAddress) {
+    setShowLocationPopup(true);
+  }
+
    const loadLocation = async () => {
     try {
       const loc = await getUserLocation();
@@ -167,6 +175,60 @@ export default function Home() {
           </div>
         </div>
       </div>
+      {showLocationPopup && (
+  <div className="fixed inset-0 bg-black/40 z-50 flex items-end">
+    
+    <div className="bg-card w-full rounded-t-3xl p-5 animate-slide-up">
+
+      <div className="flex items-center justify-between">
+        <h2 className="font-bold text-lg">
+          Select Delivery Location
+        </h2>
+
+        <button
+          onClick={() => setShowLocationPopup(false)}
+          className="text-xl"
+        >
+          ×
+        </button>
+      </div>
+
+      <button
+        onClick={async () => {
+          try {
+
+            const loc = await getUserLocation();
+
+            localStorage.setItem(
+              "selected_address",
+              JSON.stringify(loc)
+            );
+
+            setLocationText(
+              `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`
+            );
+
+            setShowLocationPopup(false);
+
+          } catch {
+            alert("Location permission denied");
+          }
+        }}
+        className="w-full mt-4 gradient-golden text-accent-foreground font-bold py-3 rounded-xl"
+      >
+        Enable Current Location
+      </button>
+
+      <button
+        onClick={() => navigate("/addresses")}
+        className="w-full mt-3 bg-secondary py-3 rounded-xl font-semibold"
+      >
+        Choose Saved Address
+      </button>
+
+    </div>
+  </div>
+)}
 
       <BottomNav />
     </div>
