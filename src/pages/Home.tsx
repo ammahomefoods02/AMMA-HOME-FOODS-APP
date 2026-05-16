@@ -13,25 +13,48 @@ const categories = [
 
 export default function Home() {
   const navigate = useNavigate();
-  const bestSellers = [...pickles.slice(0, 3), ...pindiVantalu.slice(0, 2)];
+
+  const bestSellers = [
+    ...pickles.slice(0, 3),
+    ...pindiVantalu.slice(0, 2),
+  ];
 
   const [locationText, setLocationText] = useState("Detecting location...");
   const [showLocationPopup, setShowLocationPopup] = useState(false);
+  const [showLocationSheet, setShowLocationSheet] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
 
-  useEffect(() => {
-
-   const savedAddress = localStorage.getItem("selected_address");
+useEffect(() => {
+  const savedAddress = localStorage.getItem("selected_address");
 
   if (!savedAddress) {
-    setShowLocationPopup(true);
+    setShowLocationSheet(true);
+  } else {
+    try {
+      const parsed = JSON.parse(savedAddress);
+      setLocationText(parsed.text || "Saved location");
+    } catch {
+      setLocationText("Saved location");
+    }
   }
 
-   const loadLocation = async () => {
+  const storedAddresses = localStorage.getItem("saved_addresses");
+
+  if (storedAddresses) {
+    try {
+      setSavedAddresses(JSON.parse(storedAddresses));
+    } catch {
+      setSavedAddresses([]);
+    }
+  }
+
+  const loadLocation = async () => {
     try {
       const loc = await getUserLocation();
       setLocationText(`${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`);
     } catch {
       setLocationText("Enable location");
+      setShowLocationSheet(true);
     }
   };
 
@@ -226,6 +249,84 @@ export default function Home() {
         Choose Saved Address
       </button>
 
+    </div>
+  </div>
+)}
+      {showLocationSheet && (
+  <div className="fixed inset-0 z-50 bg-black/50 flex items-end">
+    <div className="w-full bg-background rounded-t-3xl p-4 animate-slide-up">
+
+      <button
+        onClick={() => setShowLocationSheet(false)}
+        className="mx-auto mb-4 w-10 h-10 rounded-full bg-muted flex items-center justify-center"
+      >
+        ×
+      </button>
+
+      <div className="bg-card rounded-2xl p-4 flex items-center justify-between mb-4">
+        <div>
+          <p className="font-bold text-sm">Device location not enabled</p>
+          <p className="text-xs text-muted-foreground">
+            Enable your device location for a better delivery experience
+          </p>
+        </div>
+
+        <button
+          onClick={async () => {
+            try {
+              const loc = await getUserLocation();
+              setLocationText(`${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`);
+              setShowLocationSheet(false);
+            } catch {
+              alert("Location permission denied");
+            }
+          }}
+          className="bg-red-500 text-white px-4 py-2 rounded-xl text-sm font-bold"
+        >
+          Enable
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between mb-3">
+        <p className="font-bold text-sm">Select a saved address</p>
+        <button
+          onClick={() => navigate("/addresses")}
+          className="text-xs text-red-500 font-semibold"
+        >
+          See all
+        </button>
+      </div>
+
+      {savedAddresses.length > 0 ? (
+        savedAddresses.slice(0, 2).map((a, index) => (
+          <button
+            key={index}
+            onClick={() => {
+              setLocationText(`${a.house}, ${a.street}`);
+              setShowLocationSheet(false);
+            }}
+            className="w-full bg-card rounded-xl p-4 mb-3 text-left"
+          >
+            <p className="font-semibold text-sm">
+              {a.is_default ? "Home" : "Saved Address"}
+            </p>
+            <p className="text-xs text-muted-foreground truncate">
+              {a.house}, {a.street}, {a.city}
+            </p>
+          </button>
+        ))
+      ) : (
+        <p className="text-xs text-muted-foreground mb-3">
+          No saved addresses yet
+        </p>
+      )}
+
+      <button
+        onClick={() => navigate("/addresses")}
+        className="w-full bg-card rounded-xl p-4 text-left text-muted-foreground text-sm"
+      >
+        🔍 Search location manually
+      </button>
     </div>
   </div>
 )}
