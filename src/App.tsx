@@ -31,7 +31,6 @@ import Orders from "./pages/Orders";
 import Search from "./pages/Search";
 import Menu from "./pages/Menu";
 import Contact from "./pages/Contact";
-import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 import ForgotPassword from "./pages/ForgotPassword";
 import SavedAddresses from "./pages/SavedAddresses";
@@ -135,7 +134,6 @@ export default function App() {
                     <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
                     <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
-                    <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
                     <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
 
                     <Route path="*" element={<NotFound />} />
