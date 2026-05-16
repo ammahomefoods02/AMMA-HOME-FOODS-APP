@@ -47,6 +47,7 @@ export default function Checkout() {
   const [pincode, setPincode] = useState("");
   const [landmark, setLandmark] = useState("");
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressIndex, setSelectedAddressIndex] = useState<number | null>(null);
 
   useEffect(() => {
   const fetchSavedAddresses = async () => {
@@ -156,6 +157,23 @@ export default function Checkout() {
       { enableHighAccuracy: true }
     );
   };
+
+  const deleteSavedAddress = (indexToDelete: number) => {
+  const updated = savedAddresses.filter((_, index) => index !== indexToDelete);
+
+  setSavedAddresses(updated);
+
+  localStorage.setItem("saved_addresses", JSON.stringify(updated));
+
+  if (selectedAddressIndex === indexToDelete) {
+    setSelectedAddressIndex(null);
+    setHouse("");
+    setStreet("");
+    setCity("");
+    setPincode("");
+    setLandmark("");
+  }
+};
 
   const handlePlaceOrder = async () => {
     if (placingOrder) return;
@@ -352,6 +370,7 @@ export default function Checkout() {
               : "bg-muted"
           }`}
         />
+        
 
         <div
           className={`flex-1 h-1 rounded-full ${
@@ -393,29 +412,53 @@ export default function Checkout() {
                 </p>
 
                 {savedAddresses.map((a, index) => (
-                  <button
-                    key={index}
-                    onClick={() => {
-                      setHouse(a.house || "");
-                      setStreet(a.street || "");
-                      setCity(a.city || "");
-                      setPincode(a.pincode || "");
-                      setLandmark(a.landmark || "");
-                    }}
-                    className="w-full text-left border border-border rounded-xl p-3 active:scale-[0.98]"
-                  >
-                    <p className="font-semibold text-sm">
-                      {a.is_default ? "Default Address" : "Saved Address"}
-                    </p>
+  <div
+    key={index}
+    className={`w-full border rounded-xl p-3 ${
+      selectedAddressIndex === index
+        ? "border-accent bg-brand-cream"
+        : "border-border"
+    }`}
+  >
+    <button
+      type="button"
+      onClick={() => {
+        setSelectedAddressIndex(index);
+        setHouse(a.house || "");
+        setStreet(a.street || "");
+        setCity(a.city || "");
+        setPincode(a.pincode || "");
+        setLandmark(a.landmark || "");
+      }}
+      className="w-full text-left"
+    >
+      <div className="flex items-center justify-between">
+        <p className="font-semibold text-sm">
+          {a.is_default ? "Default Address" : "Saved Address"}
+        </p>
 
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {a.house}, {a.street}, {a.city} - {a.pincode}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            )}
+        {selectedAddressIndex === index && (
+          <span className="text-green-600 font-bold">✓</span>
+        )}
+      </div>
 
+      <p className="text-xs text-muted-foreground mt-1">
+        {a.house}, {a.street}, {a.city} - {a.pincode}
+      </p>
+    </button>
+
+    <button
+      type="button"
+      onClick={() => deleteSavedAddress(index)}
+      className="text-xs text-red-500 mt-2 font-semibold"
+    >
+      Remove
+    </button>
+  </div>
+))}
+</div>
+)}
+              
             <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
               <p className="font-bold text-sm text-foreground">
                 Add Delivery Address
