@@ -29,6 +29,8 @@ export default function Checkout() {
   const [deliveryLng, setDeliveryLng] = useState<number | null>(null);
   const [locationStatus, setLocationStatus] = useState("");
 
+  const [placingOrder, setPlacingOrder] = useState(false);
+
   const [house, setHouse] = useState("");
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
@@ -66,7 +68,12 @@ export default function Checkout() {
   }, ${city} - ${pincode}`;
 
   const handlePlaceOrder = async () => {
-    try {
+
+  if (placingOrder) return;
+
+  setPlacingOrder(true);
+
+  try {
       const token = localStorage.getItem("token");
 
       const res = await fetch(`${import.meta.env.VITE_API_URL}/orders`, {
@@ -191,15 +198,20 @@ export default function Checkout() {
       clearCart();
       setStep("success");
     } catch (err) {
-      console.error(err);
+  console.error(err);
 
-      alert(
-        err instanceof Error
-          ? err.message
-          : "Order placement failed"
-      );
-    }
-  };
+  alert(
+    err instanceof Error
+      ? err.message
+      : "Order placement failed"
+  );
+
+} finally {
+
+  setPlacingOrder(false);
+
+}
+};
 
   const useCheckoutLocation = () => {
     if (!navigator.geolocation) {
@@ -503,13 +515,16 @@ export default function Checkout() {
             </div>
 
             <button
-              onClick={handlePlaceOrder}
-              className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl active:scale-95 transition-transform"
-            >
-              {paymentMethod === "cod"
-                ? "Place Order (COD)"
-                : `Pay ₹${totalPrice}`}
-            </button>
+  onClick={handlePlaceOrder}
+  disabled={placingOrder}
+  className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl active:scale-95 transition-transform disabled:opacity-60"
+>
+  {placingOrder
+    ? "Placing Order..."
+    : paymentMethod === "cod"
+      ? "Place Order (COD)"
+      : `Pay ₹${totalPrice}`}
+</button>
           </div>
         )}
       </div>
