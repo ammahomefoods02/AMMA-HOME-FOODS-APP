@@ -16,7 +16,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.responses import JSONResponse
 from limiter import limiter
-# from routes import shiprocket_webhook
+from routes import shiprocket_webhook
 
 client = MongoClient(settings.MONGODB_URL)
 db = client[settings.DATABASE_NAME]
@@ -79,7 +79,7 @@ app.include_router(orders.router)
 app.include_router(admin.router)
 app.include_router(contact.router)
 app.include_router(addresses.router)
-# app.include_router(shiprocket_webhook.router)
+app.include_router(shiprocket_webhook.router)
 app.include_router(shipday_webhook.router)
 @app.get("/")
 async def root():
