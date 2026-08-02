@@ -25,7 +25,7 @@ export default function Profile() {
 
   const menuItems = [
     { icon: ShoppingBag, label: 'My Orders', sub: `${orders.length} orders`, path: '/orders' },
-    { icon: MapPin, label: 'Saved Addresses', sub: 'Manage addresses', path: '/addresses' },
+    { icon: MapPin, label: 'Saved Addresses', sub: 'Home, Work & Other addresses', path: '/addresses' },
     { icon: Phone, label: 'Contact Us', sub: '+91 6300787801', path: '/contact' },
     ...(isAdmin ? [{ icon: Shield, label: 'Admin Panel', sub: 'Manage store', path: '/admin' }] : []),
   ];

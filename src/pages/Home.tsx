@@ -22,8 +22,8 @@ export default function Home() {
   const [locationText, setLocationText] = useState("Detecting location...");
   const [showLocationPopup, setShowLocationPopup] = useState(false);
   const [showLocationSheet, setShowLocationSheet] = useState(false);
-  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
-
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  
 useEffect(() => {
   const savedAddress = localStorage.getItem("selected_address");
 
