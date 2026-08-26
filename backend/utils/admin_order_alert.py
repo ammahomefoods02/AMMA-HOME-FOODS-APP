@@ -4,7 +4,7 @@ from config import settings
 
 
 
-ADMIN_ORDER_EMAIL = "silvansanni@gmail.com"
+ADMIN_ORDER_EMAIL = settings.ORDER_ALERT_EMAIL
 
 
 def send_admin_order_alert(
