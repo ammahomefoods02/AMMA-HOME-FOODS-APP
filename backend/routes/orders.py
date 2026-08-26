@@ -103,10 +103,11 @@ async def place_order(
             "status": "pending",
             "notes": body.notes or "",
             "created_at": utc_now(),
+            "updated_at": utc_now(),
         }
 
         # ====================================================
-        # RAZORPAY ORDER CREATION
+        # CREATE RAZORPAY ORDER
         # ====================================================
 
         if payment_method == "razorpay":
@@ -163,12 +164,11 @@ async def place_order(
             )
 
         # ====================================================
-        # COD
+        # COD ORDER
         # ====================================================
 
         if payment_method == "cod":
 
-            # COD becomes confirmed immediately.
             await db.orders.update_one(
                 {
                     "_id": order_id,
@@ -194,9 +194,9 @@ async def place_order(
                     detail="Order could not be loaded",
                 )
 
-            # ================================================
+            # =================================================
             # SHIPROCKET
-            # ================================================
+            # =================================================
 
             try:
                 shiprocket = (
@@ -224,9 +224,11 @@ async def place_order(
                     error,
                 )
 
-            # ================================================
-            # COD INVOICE + CUSTOMER EMAIL + ADMIN ALERT
-            # ================================================
+            # =================================================
+            # GENERATE COD INVOICE
+            # =================================================
+
+            pdfs = None
 
             try:
                 pdfs = create_order_pdfs(
@@ -248,10 +250,24 @@ async def place_order(
                         },
                     )
 
-                    # ----------------------------------------
-                    # CUSTOMER ORDER EMAIL
-                    # ----------------------------------------
+                    print(
+                        "COD INVOICE CREATED:",
+                        order_no,
+                    )
 
+            except Exception as error:
+                print(
+                    "COD INVOICE ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # CUSTOMER COD EMAIL
+            # Independent from admin alert
+            # =================================================
+
+            if pdfs:
+                try:
                     send_order_email_with_pdfs(
                         user["email"],
                         get_user_name(user),
@@ -270,51 +286,66 @@ async def place_order(
                     print(
                         "CUSTOMER ORDER EMAIL SENT:",
                         order_no,
-                        user.get("email", ""),
-                    )
-
-                    # ----------------------------------------
-                    # ADMIN NEW ORDER ALERT
-                    # ----------------------------------------
-
-                    send_admin_order_alert(
-                        order_number=order_no,
-                        customer_name=get_user_name(
-                            user
-                        ),
-                        customer_email=user.get(
+                        user.get(
                             "email",
                             "",
                         ),
-                        customer_phone=(
-                            saved["shipping"].get(
-                                "phone",
-                                "",
-                            )
-                        ),
-                        total_amount=float(
-                            total
-                        ),
-                        payment_method="cod",
-                        payment_status="pending",
-                        shipping=saved["shipping"],
-                        items=saved["items"],
                     )
 
+                except Exception as error:
                     print(
-                        "CUSTOMER + ADMIN ORDER EMAILS "
-                        "PROCESSED:",
-                        order_no,
+                        "CUSTOMER ORDER EMAIL ERROR:",
+                        error,
                     )
+
+            # =================================================
+            # ADMIN COD ORDER ALERT
+            # Completely independent
+            # =================================================
+
+            try:
+                print(
+                    "ADMIN ORDER ALERT START:",
+                    order_no,
+                )
+
+                send_admin_order_alert(
+                    order_number=order_no,
+                    customer_name=get_user_name(
+                        user
+                    ),
+                    customer_email=user.get(
+                        "email",
+                        "",
+                    ),
+                    customer_phone=(
+                        saved["shipping"].get(
+                            "phone",
+                            "",
+                        )
+                    ),
+                    total_amount=float(
+                        total
+                    ),
+                    payment_method="cod",
+                    payment_status="pending",
+                    shipping=saved["shipping"],
+                    items=saved["items"],
+                )
+
+                print(
+                    "ADMIN ORDER ALERT FINISHED:",
+                    order_no,
+                )
 
             except Exception as error:
                 print(
-                    "COD INVOICE/EMAIL ERROR:",
+                    "ADMIN ORDER ALERT CALL ERROR:",
                     error,
                 )
 
         # ====================================================
-        # CLEAR CART AFTER ORDER CREATION
+        # CLEAR CART
         # ====================================================
 
         try:
@@ -350,7 +381,7 @@ async def place_order(
             )
 
         # ====================================================
-        # RESPONSE
+        # RETURN ORDER
         # ====================================================
 
         return {
@@ -501,7 +532,7 @@ async def verify_payment(
     )
 
     # ========================================================
-    # VERIFY RAZORPAY SIGNATURE
+    # VERIFY SIGNATURE
     # ========================================================
 
     try:
@@ -520,7 +551,7 @@ async def verify_payment(
         verified = False
 
     # ========================================================
-    # UPDATE PAYMENT RESULT IN MONGODB
+    # UPDATE PAYMENT
     # ========================================================
 
     update_result = await db.orders.update_one(
@@ -534,16 +565,19 @@ async def verify_payment(
             "$set": {
                 "razorpay_payment_id":
                     body.razorpay_payment_id,
+
                 "payment_status": (
                     "paid"
                     if verified
                     else "failed"
                 ),
+
                 "status": (
                     "confirmed"
                     if verified
                     else "pending"
                 ),
+
                 "updated_at": utc_now(),
             }
         },
@@ -556,7 +590,7 @@ async def verify_payment(
         )
 
     # ========================================================
-    # SUCCESSFUL ONLINE PAYMENT
+    # SUCCESSFUL PAYMENT
     # ========================================================
 
     if verified:
@@ -576,9 +610,9 @@ async def verify_payment(
                     detail="Order not found",
                 )
 
-            # ================================================
+            # =================================================
             # SHIPROCKET
-            # ================================================
+            # =================================================
 
             try:
                 shiprocket = (
@@ -607,9 +641,11 @@ async def verify_payment(
                     error,
                 )
 
-            # ================================================
-            # ONLINE INVOICE + CUSTOMER EMAIL + ADMIN ALERT
-            # ================================================
+            # =================================================
+            # GENERATE ONLINE PAYMENT INVOICE
+            # =================================================
+
+            pdfs = None
 
             try:
                 pdfs = create_order_pdfs(
@@ -632,10 +668,24 @@ async def verify_payment(
                         },
                     )
 
-                    # ----------------------------------------
-                    # CUSTOMER ORDER EMAIL
-                    # ----------------------------------------
+                    print(
+                        "PREPAID INVOICE CREATED:",
+                        order["order_number"],
+                    )
 
+            except Exception as error:
+                print(
+                    "PREPAID INVOICE ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # CUSTOMER ONLINE PAYMENT EMAIL
+            # Independent from admin alert
+            # =================================================
+
+            if pdfs:
+                try:
                     send_order_email_with_pdfs(
                         user["email"],
                         get_user_name(user),
@@ -660,61 +710,79 @@ async def verify_payment(
                         ),
                     )
 
-                    # ----------------------------------------
-                    # ADMIN NEW PAID ORDER ALERT
-                    # ----------------------------------------
-
-                    send_admin_order_alert(
-                        order_number=(
-                            order[
-                                "order_number"
-                            ]
-                        ),
-                        customer_name=(
-                            get_user_name(
-                                user
-                            )
-                        ),
-                        customer_email=(
-                            user.get(
-                                "email",
-                                "",
-                            )
-                        ),
-                        customer_phone=(
-                            order[
-                                "shipping"
-                            ].get(
-                                "phone",
-                                "",
-                            )
-                        ),
-                        total_amount=float(
-                            order[
-                                "total_amount"
-                            ]
-                        ),
-                        payment_method=(
-                            "razorpay"
-                        ),
-                        payment_status="paid",
-                        shipping=order[
-                            "shipping"
-                        ],
-                        items=order[
-                            "items"
-                        ],
-                    )
-
+                except Exception as error:
                     print(
-                        "CUSTOMER + ADMIN ORDER EMAILS "
-                        "PROCESSED:",
-                        order["order_number"],
+                        "CUSTOMER ORDER EMAIL ERROR:",
+                        error,
                     )
+
+            # =================================================
+            # ADMIN ONLINE PAYMENT ALERT
+            # Independent from customer email
+            # =================================================
+
+            try:
+                print(
+                    "ADMIN ORDER ALERT START:",
+                    order["order_number"],
+                )
+
+                send_admin_order_alert(
+                    order_number=(
+                        order[
+                            "order_number"
+                        ]
+                    ),
+
+                    customer_name=(
+                        get_user_name(
+                            user
+                        )
+                    ),
+
+                    customer_email=(
+                        user.get(
+                            "email",
+                            "",
+                        )
+                    ),
+
+                    customer_phone=(
+                        order[
+                            "shipping"
+                        ].get(
+                            "phone",
+                            "",
+                        )
+                    ),
+
+                    total_amount=float(
+                        order[
+                            "total_amount"
+                        ]
+                    ),
+
+                    payment_method="razorpay",
+
+                    payment_status="paid",
+
+                    shipping=order[
+                        "shipping"
+                    ],
+
+                    items=order[
+                        "items"
+                    ],
+                )
+
+                print(
+                    "ADMIN ORDER ALERT FINISHED:",
+                    order["order_number"],
+                )
 
             except Exception as error:
                 print(
-                    "PREPAID INVOICE/EMAIL ERROR:",
+                    "ADMIN ORDER ALERT CALL ERROR:",
                     error,
                 )
 
