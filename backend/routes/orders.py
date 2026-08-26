@@ -10,9 +10,7 @@ from utils.razorpay_handler import create_order, verify_signature
 from utils.sms_service import send_order_sms
 from utils.invoice_generator import create_order_pdfs
 from utils.email_service import send_order_email_with_pdfs
-from utils.admin_order_alert import (
-    send_admin_order_alert,
-)
+from utils.admin_order_alert import send_admin_order_alert
 from utils.shiprocket_service import create_shiprocket_order
 from config import settings
 
@@ -59,6 +57,10 @@ def get_user_name(user: dict) -> str:
     )
 
 
+# ============================================================
+# PLACE ORDER
+# ============================================================
+
 @router.post("")
 async def place_order(
     body: OrderCreate,
@@ -78,7 +80,10 @@ async def place_order(
             .lower()
         )
 
-        if payment_method not in {"cod", "razorpay"}:
+        if payment_method not in {
+            "cod",
+            "razorpay",
+        }:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid payment method",
@@ -94,19 +99,16 @@ async def place_order(
             ],
             "shipping": body.shipping.model_dump(),
             "payment_method": payment_method,
-            "payment_status": (
-                "pending"
-                if payment_method == "razorpay"
-                else "pending"
-            ),
+            "payment_status": "pending",
             "status": "pending",
             "notes": body.notes or "",
             "created_at": utc_now(),
         }
 
-        # --------------------------------------------------
-        # Razorpay order creation
-        # --------------------------------------------------
+        # ====================================================
+        # RAZORPAY ORDER CREATION
+        # ====================================================
+
         if payment_method == "razorpay":
             try:
                 razorpay_order = create_order(
@@ -120,7 +122,9 @@ async def place_order(
                         detail="Unable to create Razorpay order",
                     )
 
-                doc["razorpay_order_id"] = razorpay_order["id"]
+                doc["razorpay_order_id"] = (
+                    razorpay_order["id"]
+                )
 
             except HTTPException:
                 raise
@@ -136,17 +140,21 @@ async def place_order(
                     detail="Unable to create Razorpay order",
                 )
 
-        # --------------------------------------------------
-        # Save order
-        # --------------------------------------------------
-        result = await db.orders.insert_one(doc)
+        # ====================================================
+        # SAVE ORDER TO MONGODB
+        # ====================================================
+
+        result = await db.orders.insert_one(
+            doc
+        )
 
         order_id = result.inserted_id
 
         saved = await db.orders.find_one(
-            {"_id": order_id}
+            {
+                "_id": order_id,
+            }
         )
-
 
         if not saved:
             raise HTTPException(
@@ -154,60 +162,58 @@ async def place_order(
                 detail="Order could not be saved",
             )
 
-        # --------------------------------------------------
+        # ====================================================
         # COD
-        # --------------------------------------------------
+        # ====================================================
+
         if payment_method == "cod":
 
-            # COD order is confirmed immediately.
+            # COD becomes confirmed immediately.
             await db.orders.update_one(
-                {"_id": order_id},
+                {
+                    "_id": order_id,
+                },
                 {
                     "$set": {
                         "status": "confirmed",
                         "payment_status": "pending",
+                        "updated_at": utc_now(),
                     }
                 },
             )
 
             saved = await db.orders.find_one(
-                {"_id": order_id}
-            )        
+                {
+                    "_id": order_id,
+                }
+            )
 
-            try:
-                send_admin_order_alert(
-                    order_number=order_no,
-                    customer_name=get_user_name(user),
-                    customer_email=user.get("email", ""),
-                    customer_phone=saved["shipping"].get(
-                        "phone",
-                        "",
-                    ),
-                    total_amount=total,
-                    payment_method="cod",
-                    payment_status="pending",
-                    shipping=saved["shipping"],
-                    items=saved["items"],
+            if not saved:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Order could not be loaded",
                 )
 
-            except Exception as error:
-                print(
-                    "ADMIN COD ORDER ALERT ERROR:",
-                    error,
-                )
+            # ================================================
+            # SHIPROCKET
+            # ================================================
 
-            # Shiprocket
             try:
-                shiprocket = create_shiprocket_order(
-                    saved
+                shiprocket = (
+                    create_shiprocket_order(
+                        saved
+                    )
                 )
 
                 if shiprocket:
                     await db.orders.update_one(
-                        {"_id": order_id},
+                        {
+                            "_id": order_id,
+                        },
                         {
                             "$set": {
-                                "shiprocket_response": shiprocket
+                                "shiprocket_response":
+                                    shiprocket
                             }
                         },
                     )
@@ -218,7 +224,10 @@ async def place_order(
                     error,
                 )
 
-            # Invoice + email
+            # ================================================
+            # COD INVOICE + CUSTOMER EMAIL + ADMIN ALERT
+            # ================================================
+
             try:
                 pdfs = create_order_pdfs(
                     saved
@@ -226,7 +235,9 @@ async def place_order(
 
                 if pdfs:
                     await db.orders.update_one(
-                        {"_id": order_id},
+                        {
+                            "_id": order_id,
+                        },
                         {
                             "$set": {
                                 "invoices": pdfs,
@@ -237,16 +248,63 @@ async def place_order(
                         },
                     )
 
+                    # ----------------------------------------
+                    # CUSTOMER ORDER EMAIL
+                    # ----------------------------------------
+
                     send_order_email_with_pdfs(
                         user["email"],
                         get_user_name(user),
                         order_no,
                         total,
                         saved["items"],
-                        saved["shipping"]["address"],
+                        saved["shipping"].get(
+                            "address",
+                            "",
+                        ),
                         "cod",
                         "confirmed",
                         pdfs,
+                    )
+
+                    print(
+                        "CUSTOMER ORDER EMAIL SENT:",
+                        order_no,
+                        user.get("email", ""),
+                    )
+
+                    # ----------------------------------------
+                    # ADMIN NEW ORDER ALERT
+                    # ----------------------------------------
+
+                    send_admin_order_alert(
+                        order_number=order_no,
+                        customer_name=get_user_name(
+                            user
+                        ),
+                        customer_email=user.get(
+                            "email",
+                            "",
+                        ),
+                        customer_phone=(
+                            saved["shipping"].get(
+                                "phone",
+                                "",
+                            )
+                        ),
+                        total_amount=float(
+                            total
+                        ),
+                        payment_method="cod",
+                        payment_status="pending",
+                        shipping=saved["shipping"],
+                        items=saved["items"],
+                    )
+
+                    print(
+                        "CUSTOMER + ADMIN ORDER EMAILS "
+                        "PROCESSED:",
+                        order_no,
                     )
 
             except Exception as error:
@@ -255,13 +313,16 @@ async def place_order(
                     error,
                 )
 
-        # --------------------------------------------------
-        # Clear cart after order creation
-        # --------------------------------------------------
+        # ====================================================
+        # CLEAR CART AFTER ORDER CREATION
+        # ====================================================
+
         try:
             await db.cart.delete_many(
                 {
-                    "user_id": str(user["sub"])
+                    "user_id": str(
+                        user["sub"]
+                    )
                 }
             )
 
@@ -271,9 +332,10 @@ async def place_order(
                 error,
             )
 
-        # --------------------------------------------------
+        # ====================================================
         # SMS
-        # --------------------------------------------------
+        # ====================================================
+
         try:
             send_order_sms(
                 body.shipping.phone,
@@ -286,6 +348,10 @@ async def place_order(
                 "SMS ERROR:",
                 error,
             )
+
+        # ====================================================
+        # RESPONSE
+        # ====================================================
 
         return {
             "id": str(order_id),
@@ -315,6 +381,10 @@ async def place_order(
         )
 
 
+# ============================================================
+# MY ORDERS
+# ============================================================
+
 @router.get("")
 async def my_orders(
     user: dict = Depends(get_current_user),
@@ -325,13 +395,20 @@ async def my_orders(
         async for order in (
             db.orders.find(
                 {
-                    "user_id": str(user["sub"])
+                    "user_id": str(
+                        user["sub"]
+                    )
                 }
             )
-            .sort("created_at", -1)
+            .sort(
+                "created_at",
+                -1,
+            )
         ):
             orders.append(
-                serialize_order(order)
+                serialize_order(
+                    order
+                )
             )
 
         return orders
@@ -348,12 +425,18 @@ async def my_orders(
         )
 
 
+# ============================================================
+# GET ONE ORDER
+# ============================================================
+
 @router.get("/{order_id}")
 async def get_order(
     order_id: str,
     user: dict = Depends(get_current_user),
 ):
-    if not ObjectId.is_valid(order_id):
+    if not ObjectId.is_valid(
+        order_id
+    ):
         raise HTTPException(
             status_code=400,
             detail="Invalid order ID",
@@ -362,8 +445,12 @@ async def get_order(
     try:
         order = await db.orders.find_one(
             {
-                "_id": ObjectId(order_id),
-                "user_id": str(user["sub"]),
+                "_id": ObjectId(
+                    order_id
+                ),
+                "user_id": str(
+                    user["sub"]
+                ),
             }
         )
 
@@ -373,9 +460,9 @@ async def get_order(
                 detail="Order not found",
             )
 
-           
-
-        return serialize_order(order)
+        return serialize_order(
+            order
+        )
 
     except HTTPException:
         raise
@@ -392,12 +479,18 @@ async def get_order(
         )
 
 
+# ============================================================
+# VERIFY RAZORPAY PAYMENT
+# ============================================================
+
 @router.post("/verify-payment")
 async def verify_payment(
     body: RazorpayVerify,
     user: dict = Depends(get_current_user),
 ):
-    if not ObjectId.is_valid(body.order_id):
+    if not ObjectId.is_valid(
+        body.order_id
+    ):
         raise HTTPException(
             status_code=400,
             detail="Invalid order ID",
@@ -407,9 +500,10 @@ async def verify_payment(
         body.order_id
     )
 
-    # --------------------------------------------------
-    # Verify Razorpay signature
-    # --------------------------------------------------
+    # ========================================================
+    # VERIFY RAZORPAY SIGNATURE
+    # ========================================================
+
     try:
         verified = verify_signature(
             body.razorpay_order_id,
@@ -425,19 +519,21 @@ async def verify_payment(
 
         verified = False
 
-    # --------------------------------------------------
-    # Update payment
-    # --------------------------------------------------
+    # ========================================================
+    # UPDATE PAYMENT RESULT IN MONGODB
+    # ========================================================
+
     update_result = await db.orders.update_one(
         {
             "_id": order_object_id,
-            "user_id": str(user["sub"]),
+            "user_id": str(
+                user["sub"]
+            ),
         },
         {
             "$set": {
-                "razorpay_payment_id": (
-                    body.razorpay_payment_id
-                ),
+                "razorpay_payment_id":
+                    body.razorpay_payment_id,
                 "payment_status": (
                     "paid"
                     if verified
@@ -448,6 +544,7 @@ async def verify_payment(
                     if verified
                     else "pending"
                 ),
+                "updated_at": utc_now(),
             }
         },
     )
@@ -458,15 +555,18 @@ async def verify_payment(
             detail="Order not found",
         )
 
-    # --------------------------------------------------
-    # Successful payment
-    # --------------------------------------------------
+    # ========================================================
+    # SUCCESSFUL ONLINE PAYMENT
+    # ========================================================
+
     if verified:
         try:
             order = await db.orders.find_one(
                 {
                     "_id": order_object_id,
-                    "user_id": str(user["sub"]),
+                    "user_id": str(
+                        user["sub"]
+                    ),
                 }
             )
 
@@ -476,42 +576,27 @@ async def verify_payment(
                     detail="Order not found",
                 )
 
-            try:
-                send_admin_order_alert(
-                    order_number=order["order_number"],
-                    customer_name=get_user_name(user),
-                    customer_email=user.get("email", ""),
-                    customer_phone=order["shipping"].get(
-                        "phone",
-                        "",
-                    ),
-                    total_amount=float(
-                        order["total_amount"]
-                    ),
-                    payment_method="razorpay",
-                    payment_status="paid",
-                    shipping=order["shipping"],
-                    items=order["items"],
-                )
+            # ================================================
+            # SHIPROCKET
+            # ================================================
 
-            except Exception as error:
-                print(
-                    "ADMIN PREPAID ORDER ALERT ERROR:",
-                    error,
-                )
-
-            # Shiprocket
             try:
-                shiprocket = create_shiprocket_order(
-                    order
+                shiprocket = (
+                    create_shiprocket_order(
+                        order
+                    )
                 )
 
                 if shiprocket:
                     await db.orders.update_one(
-                        {"_id": order_object_id},
+                        {
+                            "_id":
+                                order_object_id,
+                        },
                         {
                             "$set": {
-                                "shiprocket_response": shiprocket
+                                "shiprocket_response":
+                                    shiprocket
                             }
                         },
                     )
@@ -522,7 +607,10 @@ async def verify_payment(
                     error,
                 )
 
-            # Invoice
+            # ================================================
+            # ONLINE INVOICE + CUSTOMER EMAIL + ADMIN ALERT
+            # ================================================
+
             try:
                 pdfs = create_order_pdfs(
                     order
@@ -530,7 +618,10 @@ async def verify_payment(
 
                 if pdfs:
                     await db.orders.update_one(
-                        {"_id": order_object_id},
+                        {
+                            "_id":
+                                order_object_id,
+                        },
                         {
                             "$set": {
                                 "invoices": pdfs,
@@ -541,16 +632,84 @@ async def verify_payment(
                         },
                     )
 
+                    # ----------------------------------------
+                    # CUSTOMER ORDER EMAIL
+                    # ----------------------------------------
+
                     send_order_email_with_pdfs(
                         user["email"],
                         get_user_name(user),
                         order["order_number"],
                         order["total_amount"],
                         order["items"],
-                        order["shipping"]["address"],
+                        order["shipping"].get(
+                            "address",
+                            "",
+                        ),
                         "razorpay",
                         "paid",
                         pdfs,
+                    )
+
+                    print(
+                        "CUSTOMER ORDER EMAIL SENT:",
+                        order["order_number"],
+                        user.get(
+                            "email",
+                            "",
+                        ),
+                    )
+
+                    # ----------------------------------------
+                    # ADMIN NEW PAID ORDER ALERT
+                    # ----------------------------------------
+
+                    send_admin_order_alert(
+                        order_number=(
+                            order[
+                                "order_number"
+                            ]
+                        ),
+                        customer_name=(
+                            get_user_name(
+                                user
+                            )
+                        ),
+                        customer_email=(
+                            user.get(
+                                "email",
+                                "",
+                            )
+                        ),
+                        customer_phone=(
+                            order[
+                                "shipping"
+                            ].get(
+                                "phone",
+                                "",
+                            )
+                        ),
+                        total_amount=float(
+                            order[
+                                "total_amount"
+                            ]
+                        ),
+                        payment_method=(
+                            "razorpay"
+                        ),
+                        payment_status="paid",
+                        shipping=order[
+                            "shipping"
+                        ],
+                        items=order[
+                            "items"
+                        ],
+                    )
+
+                    print(
+                        "CUSTOMER + ADMIN ORDER EMAILS "
+                        "PROCESSED:",
+                        order["order_number"],
                     )
 
             except Exception as error:
