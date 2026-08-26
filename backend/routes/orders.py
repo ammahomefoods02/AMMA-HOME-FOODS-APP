@@ -10,6 +10,9 @@ from utils.razorpay_handler import create_order, verify_signature
 from utils.sms_service import send_order_sms
 from utils.invoice_generator import create_order_pdfs
 from utils.email_service import send_order_email_with_pdfs
+from utils.admin_order_alert import (
+    send_admin_order_alert,
+)
 from utils.shiprocket_service import create_shiprocket_order
 from config import settings
 
@@ -144,6 +147,7 @@ async def place_order(
             {"_id": order_id}
         )
 
+
         if not saved:
             raise HTTPException(
                 status_code=500,
@@ -168,7 +172,29 @@ async def place_order(
 
             saved = await db.orders.find_one(
                 {"_id": order_id}
-            )
+            )        
+
+            try:
+                send_admin_order_alert(
+                    order_number=order_no,
+                    customer_name=get_user_name(user),
+                    customer_email=user.get("email", ""),
+                    customer_phone=saved["shipping"].get(
+                        "phone",
+                        "",
+                    ),
+                    total_amount=total,
+                    payment_method="cod",
+                    payment_status="pending",
+                    shipping=saved["shipping"],
+                    items=saved["items"],
+                )
+
+            except Exception as error:
+                print(
+                    "ADMIN COD ORDER ALERT ERROR:",
+                    error,
+                )
 
             # Shiprocket
             try:
@@ -347,6 +373,8 @@ async def get_order(
                 detail="Order not found",
             )
 
+           
+
         return serialize_order(order)
 
     except HTTPException:
@@ -446,6 +474,30 @@ async def verify_payment(
                 raise HTTPException(
                     status_code=404,
                     detail="Order not found",
+                )
+
+            try:
+                send_admin_order_alert(
+                    order_number=order["order_number"],
+                    customer_name=get_user_name(user),
+                    customer_email=user.get("email", ""),
+                    customer_phone=order["shipping"].get(
+                        "phone",
+                        "",
+                    ),
+                    total_amount=float(
+                        order["total_amount"]
+                    ),
+                    payment_method="razorpay",
+                    payment_status="paid",
+                    shipping=order["shipping"],
+                    items=order["items"],
+                )
+
+            except Exception as error:
+                print(
+                    "ADMIN PREPAID ORDER ALERT ERROR:",
+                    error,
                 )
 
             # Shiprocket
