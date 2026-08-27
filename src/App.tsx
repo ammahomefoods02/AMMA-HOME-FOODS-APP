@@ -34,6 +34,8 @@ import Contact from "./pages/Contact";
 import NotFound from "./pages/NotFound";
 import ForgotPassword from "./pages/ForgotPassword";
 import SavedAddresses from "./pages/SavedAddresses";
+import TrackOrder from "./pages/TrackOrder";
+import Admin from "./pages/Admin";
 
 const queryClient = new QueryClient();
 
@@ -135,6 +137,23 @@ export default function App() {
                     <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
                     <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
+                    <Route
+  path="/track"
+  element={
+    <ProtectedRoute>
+      <TrackOrder />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="/ops-admin-7k9x"
+  element={
+    <ProtectedRoute>
+      <Admin />
+    </ProtectedRoute>
+  }
+/>
 
                     <Route path="*" element={<NotFound />} />
                   </Routes>

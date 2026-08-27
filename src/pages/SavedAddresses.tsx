@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, MapPin, Trash2, Edit, LocateFixed } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Edit,
+  Home,
+  LocateFixed,
+  MapPin,
+  Phone,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
@@ -57,18 +70,18 @@ export default function SavedAddresses() {
   };
 
   useEffect(() => {
-  if (user) {
-    setForm((prev) => ({
-      ...prev,
-      user_id: user.id,
-      name: user.name,
-      phone: user.phone || "",
-    }));
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        user_id: user.id,
+        name: user.name,
+        phone: user.phone || "",
+      }));
 
-    loadAddresses();
-  }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [user]);
+      loadAddresses();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -88,7 +101,7 @@ export default function SavedAddresses() {
         }));
 
         toast({
-          title: "Location captured 📍",
+          title: "Location captured",
         });
       },
       () => {
@@ -134,7 +147,7 @@ export default function SavedAddresses() {
     }
 
     toast({
-      title: editingId ? "Address updated ✅" : "Address saved ✅",
+      title: editingId ? "Address updated" : "Address saved",
     });
 
     setForm({
@@ -168,169 +181,333 @@ export default function SavedAddresses() {
     loadAddresses();
   };
 
+  const cancelEdit = () => {
+    if (!user) return;
+
+    setEditingId(null);
+    setForm({
+      ...emptyAddress,
+      user_id: user.id,
+      name: user.name,
+      phone: user.phone || "",
+    });
+  };
+
   if (!user) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 pb-20">
-        <MapPin size={70} className="text-muted-foreground/40" />
-        <h2 className="text-xl font-bold mt-4">Login required</h2>
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8f7f1] px-6 pb-28 text-center">
+        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-[2rem] border border-white bg-white/80 text-[#39764d] shadow-[0_18px_50px_rgba(42,73,52,0.10)]">
+          <MapPin className="h-10 w-10" />
+        </div>
+
+        <h2 className="mt-5 font-display text-3xl font-bold text-[#293a30]">
+          Login required
+        </h2>
+
+        <p className="mt-2 text-sm text-[#7b857d]">
+          Login to manage your saved delivery addresses.
+        </p>
+
         <button
+          type="button"
           onClick={() => navigate("/login")}
-          className="mt-5 gradient-golden px-8 py-3 rounded-xl font-bold"
+          className="mt-6 min-h-[50px] rounded-2xl bg-[#1f5b3a] px-8 font-semibold text-white"
         >
           Login
         </button>
+
         <BottomNav />
       </div>
     );
   }
 
+  const inputClass =
+    "min-h-[52px] w-full rounded-2xl border border-[#dfe5de] bg-[#fbfcf9] px-4 text-sm text-[#293a30] outline-none transition focus:border-[#78a183] focus:ring-4 focus:ring-[#78a183]/10";
+
   return (
-    <div className="min-h-screen bg-background pb-24">
-      <div className="gradient-brand px-4 pt-3 pb-6 safe-top">
-        <button onClick={() => navigate(-1)} className="p-1">
-          <ArrowLeft size={22} style={{ color: "hsl(40 100% 97%)" }} />
-        </button>
+    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+      {/* HEADER */}
+      <header className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-6 pt-3">
+        <div className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-[#e5c66f]/15 blur-2xl" />
 
-        <h1
-          className="text-xl font-bold mt-4"
-          style={{ color: "hsl(40 100% 97%)" }}
-        >
-          Saved Addresses
-        </h1>
+        <div className="relative z-10 flex items-center gap-3">
+          <motion.button
+            whileTap={{ scale: 0.88 }}
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-white backdrop-blur-xl"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </motion.button>
 
-        <p className="text-sm mt-1" style={{ color: "hsl(38 60% 80%)" }}>
-          Add delivery addresses for your orders
-        </p>
-      </div>
-
-      <div className="px-4 -mt-3 space-y-4">
-        <div className="bg-card rounded-2xl p-4 border border-border shadow-sm space-y-3">
-          <h2 className="font-bold text-foreground">
-            {editingId ? "Edit Address" : "Add New Address"}
-          </h2>
-
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="Full Name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="Phone Number"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
-
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="House / Flat No"
-            value={form.house}
-            onChange={(e) => setForm({ ...form, house: e.target.value })}
-          />
-
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="Street / Area"
-            value={form.street}
-            onChange={(e) => setForm({ ...form, street: e.target.value })}
-          />
-
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              className="px-4 py-3 rounded-xl border bg-background"
-              placeholder="City"
-              value={form.city}
-              onChange={(e) => setForm({ ...form, city: e.target.value })}
-            />
-
-            <input
-              className="px-4 py-3 rounded-xl border bg-background"
-              placeholder="State"
-              value={form.state}
-              onChange={(e) => setForm({ ...form, state: e.target.value })}
-            />
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#e5c877]">
+              Delivery locations
+            </p>
+            <h1 className="font-display text-2xl font-bold text-white">
+              Saved Addresses
+            </h1>
           </div>
 
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="Pincode"
-            value={form.pincode}
-            onChange={(e) => setForm({ ...form, pincode: e.target.value })}
-          />
-
-          <input
-            className="w-full px-4 py-3 rounded-xl border bg-background"
-            placeholder="Landmark optional"
-            value={form.landmark}
-            onChange={(e) => setForm({ ...form, landmark: e.target.value })}
-          />
-
-          <button
-            type="button"
-            onClick={useCurrentLocation}
-            className="w-full bg-secondary rounded-xl py-3 font-semibold flex items-center justify-center gap-2"
-          >
-            <LocateFixed size={18} />
-            Use Current Location
-          </button>
-
-          {form.lat && form.lng && (
-            <p className="text-xs text-muted-foreground">
-              Location saved: {form.lat.toFixed(4)}, {form.lng.toFixed(4)}
-            </p>
-          )}
-
-          <button
-            onClick={saveAddress}
-            className="w-full gradient-golden rounded-xl py-3 font-bold"
-          >
-            {editingId ? "Update Address" : "Save Address"}
-          </button>
+          <div className="ml-auto rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/80 backdrop-blur-xl">
+            {addresses.length} saved
+          </div>
         </div>
+      </header>
 
-        {addresses.map((address) => (
-          <div
-            key={address._id}
-            className="bg-card rounded-2xl p-4 border border-border shadow-sm"
-          >
-            <div className="flex justify-between gap-3">
-              <div>
-                <p className="font-bold">{address.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {address.phone}
-                </p>
-                <p className="text-sm mt-2">
-                  {address.house}, {address.street}, {address.city},{" "}
-                  {address.state} - {address.pincode}
-                </p>
-                {address.landmark && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Landmark: {address.landmark}
-                  </p>
-                )}
-              </div>
+      <main className="px-4 pt-5">
+        {/* FORM */}
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-[1.8rem] border border-white bg-white/88 p-4 shadow-[0_14px_40px_rgba(38,72,50,0.07)]"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#edf4ec] text-[#39764d]">
+              {editingId ? (
+                <Edit className="h-5 w-5" />
+              ) : (
+                <Plus className="h-5 w-5" />
+              )}
+            </div>
 
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => editAddress(address)}
-                  className="p-2 rounded-lg bg-secondary"
-                >
-                  <Edit size={16} />
-                </button>
-
-                <button
-                  onClick={() => deleteAddress(address._id)}
-                  className="p-2 rounded-lg bg-destructive/10 text-destructive"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
+            <div>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+                {editingId ? "Update location" : "New location"}
+              </p>
+              <h2 className="font-display text-xl font-bold text-[#2b3d32]">
+                {editingId ? "Edit Address" : "Add New Address"}
+              </h2>
             </div>
           </div>
-        ))}
-      </div>
+
+          <div className="mt-4 space-y-3">
+            <input
+              className={inputClass}
+              placeholder="Full Name"
+              value={form.name}
+              onChange={(e) =>
+                setForm({ ...form, name: e.target.value })
+              }
+            />
+
+            <input
+              className={inputClass}
+              placeholder="Phone Number"
+              value={form.phone}
+              onChange={(e) =>
+                setForm({ ...form, phone: e.target.value })
+              }
+            />
+
+            <input
+              className={inputClass}
+              placeholder="House / Flat No"
+              value={form.house}
+              onChange={(e) =>
+                setForm({ ...form, house: e.target.value })
+              }
+            />
+
+            <input
+              className={inputClass}
+              placeholder="Street / Area"
+              value={form.street}
+              onChange={(e) =>
+                setForm({ ...form, street: e.target.value })
+              }
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                className={inputClass}
+                placeholder="City"
+                value={form.city}
+                onChange={(e) =>
+                  setForm({ ...form, city: e.target.value })
+                }
+              />
+
+              <input
+                className={inputClass}
+                placeholder="State"
+                value={form.state}
+                onChange={(e) =>
+                  setForm({ ...form, state: e.target.value })
+                }
+              />
+            </div>
+
+            <input
+              className={inputClass}
+              placeholder="Pincode"
+              inputMode="numeric"
+              maxLength={6}
+              value={form.pincode}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  pincode: e.target.value.replace(/\D/g, ""),
+                })
+              }
+            />
+
+            <input
+              className={inputClass}
+              placeholder="Landmark (optional)"
+              value={form.landmark}
+              onChange={(e) =>
+                setForm({ ...form, landmark: e.target.value })
+              }
+            />
+
+            <button
+              type="button"
+              onClick={useCurrentLocation}
+              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-[#dce5db] bg-[#edf4ea] font-semibold text-[#39764d]"
+            >
+              <LocateFixed className="h-4 w-4" />
+              Use Current Location
+            </button>
+
+            {form.lat !== null &&
+              form.lat !== undefined &&
+              form.lng !== null &&
+              form.lng !== undefined && (
+                <div className="rounded-xl bg-[#f6f8f4] px-3 py-2 text-[10px] text-[#758078]">
+                  Location: {form.lat.toFixed(4)}, {form.lng.toFixed(4)}
+                </div>
+              )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void saveAddress()}
+                className="flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_12px_26px_rgba(31,91,58,0.18)]"
+              >
+                {editingId ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    Update Address
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    Save Address
+                  </>
+                )}
+              </button>
+
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="min-h-[52px] rounded-2xl border border-[#dfe5de] bg-white px-5 text-sm font-semibold text-[#617067]"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+        </motion.section>
+
+        {/* SAVED LIST */}
+        <section className="mt-6">
+          <div className="mb-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+              Your locations
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-bold text-[#293a30]">
+              Saved delivery addresses
+            </h2>
+          </div>
+
+          {addresses.length === 0 ? (
+            <div className="rounded-[1.6rem] border border-dashed border-[#d9e1d8] bg-white/65 p-8 text-center">
+              <MapPin className="mx-auto h-8 w-8 text-[#8da196]" />
+              <p className="mt-3 text-sm font-semibold text-[#31453a]">
+                No saved addresses yet
+              </p>
+              <p className="mt-1 text-[10px] text-[#879089]">
+                Add your first delivery address above.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {addresses.map((address, index) => (
+                <motion.article
+                  key={address._id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(index * 0.05, 0.2) }}
+                  className="rounded-[1.6rem] border border-white bg-white/88 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#edf4ec] text-[#39764d]">
+                      <Home className="h-5 w-5" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-display text-lg font-bold text-[#2b3d32]">
+                          {address.name}
+                        </p>
+
+                        {address.is_default && (
+                          <span className="rounded-full bg-[#edf4ec] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-[#39764d]">
+                            Default
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1 flex items-center gap-1.5 text-[10px] text-[#7d877f]">
+                        <Phone className="h-3.5 w-3.5 text-[#39764d]" />
+                        {address.phone}
+                      </p>
+
+                      <p className="mt-3 text-xs leading-5 text-[#67736b]">
+                        {address.house}, {address.street}, {address.city},{" "}
+                        {address.state} - {address.pincode}
+                      </p>
+
+                      {address.landmark && (
+                        <p className="mt-1 text-[10px] text-[#8a938d]">
+                          Landmark: {address.landmark}
+                        </p>
+                      )}
+
+                      {address.lat != null && address.lng != null && (
+                        <p className="mt-1 flex items-center gap-1 text-[9px] text-[#8a938d]">
+                          <LocateFixed className="h-3 w-3" />
+                          Live location saved
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => editAddress(address)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void deleteAddress(address._id)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-500"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </motion.article>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
 
       <BottomNav />
     </div>

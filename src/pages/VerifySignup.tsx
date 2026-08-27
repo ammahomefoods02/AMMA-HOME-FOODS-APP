@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+
 import { useToast } from "@/hooks/use-toast";
 
 export default function VerifySignup() {
@@ -10,9 +18,13 @@ export default function VerifySignup() {
 
   const email = location.state?.email || "";
 
-  const [otp, setOtp] = useState("");
+  const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [seconds, setSeconds] = useState(600);
+
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  const otp = otpDigits.join("");
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -36,12 +48,25 @@ export default function VerifySignup() {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const setDigit = (index: number, value: string) => {
+    const digit = value.replace(/\D/g, "").slice(-1);
+
+    const next = [...otpDigits];
+    next[index] = digit;
+    setOtpDigits(next);
+
+    if (digit && index < 5) {
+      otpRefs.current[index + 1]?.focus();
+    }
+  };
+
   const handleVerify = async () => {
     if (otp.length !== 6) {
       toast({
         title: "Enter valid OTP",
         variant: "destructive",
       });
+
       return;
     }
 
@@ -74,6 +99,7 @@ export default function VerifySignup() {
         toast({
           title: "Verified successfully. Please login.",
         });
+
         navigate("/login");
         return;
       }
@@ -103,7 +129,7 @@ export default function VerifySignup() {
       localStorage.removeItem("signup-password");
 
       toast({
-        title: "Account verified successfully 🎉",
+        title: "Account verified successfully",
       });
 
       navigate("/home");
@@ -121,65 +147,97 @@ export default function VerifySignup() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="gradient-brand px-4 pt-3 pb-16 safe-top">
-        <button onClick={() => navigate(-1)} className="p-1">
-          <ArrowLeft
-            size={22}
-            style={{ color: "hsl(40 100% 97%)" }}
-          />
-        </button>
+    <div className="relative min-h-screen overflow-hidden bg-[#f8f7f1] px-4 pb-10 pt-5 safe-top">
+      <div className="pointer-events-none absolute -left-24 top-24 h-72 w-72 rounded-full bg-[#dcebdd]/70 blur-3xl" />
+      <div className="pointer-events-none absolute -right-24 bottom-20 h-72 w-72 rounded-full bg-[#f0dfb8]/55 blur-3xl" />
 
-        <div className="mt-8 text-center">
-          <h1
-            className="text-2xl font-bold"
-            style={{ color: "hsl(40 100% 97%)" }}
+      <div className="relative z-10 mx-auto max-w-md">
+        <motion.button
+          whileTap={{ scale: 0.88 }}
+          type="button"
+          onClick={() => navigate(-1)}
+          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white bg-white/80 text-[#45574d] shadow-sm"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </motion.button>
+
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mt-6 rounded-[2.2rem] border border-white bg-white/80 p-6 shadow-[0_28px_80px_rgba(42,73,52,0.12)] backdrop-blur-2xl"
+        >
+          <motion.div
+            animate={{ y: [0, -4, 0] }}
+            transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+            className="mx-auto flex h-20 w-20 items-center justify-center rounded-[1.6rem] bg-[#edf4ec] text-[#39764d]"
           >
-            Verify OTP
-          </h1>
+            <Mail className="h-8 w-8" />
+          </motion.div>
 
-          <p
-            className="text-sm mt-2"
-            style={{ color: "hsl(38 60% 80%)" }}
-          >
-            Enter the 6-digit OTP sent to
-          </p>
+          <div className="mt-5 text-center">
+            <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-[#edf4ec] px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#39764d]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Secure Verification
+            </div>
 
-          <p
-            className="text-sm font-semibold mt-1"
-            style={{ color: "hsl(40 100% 97%)" }}
-          >
-            {email}
-          </p>
-        </div>
-      </div>
+            <h1 className="mt-4 font-display text-3xl font-bold text-[#293a30]">
+              Verify Your Account
+            </h1>
 
-      <div className="px-6 -mt-8">
-        <div className="bg-card rounded-2xl p-6 shadow-lg border border-border">
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            value={otp}
-            onChange={(e) =>
-              setOtp(e.target.value.replace(/\D/g, ""))
-            }
-            placeholder="Enter OTP"
-            className="w-full text-center tracking-[10px] text-2xl font-bold px-4 py-4 rounded-xl border border-border bg-background"
-          />
+            <p className="mt-2 text-xs leading-5 text-[#7b857d]">
+              Enter the 6-digit OTP sent to
+            </p>
 
-          <p className="text-center text-sm text-muted-foreground mt-4">
-            OTP expires in {formatTime()}
-          </p>
+            <p className="mt-1 truncate text-sm font-semibold text-[#39764d]">
+              {email}
+            </p>
+          </div>
 
-          <button
+          <div className="mt-7 grid grid-cols-6 gap-2">
+            {otpDigits.map((digit, index) => (
+              <input
+                key={index}
+                ref={(el) => {
+                  otpRefs.current[index] = el;
+                }}
+                type="text"
+                inputMode="numeric"
+                maxLength={1}
+                value={digit}
+                onChange={(e) => setDigit(index, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Backspace" && !digit && index > 0) {
+                    otpRefs.current[index - 1]?.focus();
+                  }
+                }}
+                className="h-14 rounded-2xl border border-[#dfe5de] bg-[#fbfcf9] text-center text-xl font-bold text-[#2d4336] outline-none transition focus:border-[#78a183] focus:ring-4 focus:ring-[#78a183]/10"
+              />
+            ))}
+          </div>
+
+          <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#f5f7f2] px-4 py-3">
+            <span className="text-[10px] text-[#7d877f]">OTP expires in</span>
+            <span className="text-xs font-bold text-[#b57d26]">
+              {formatTime()}
+            </span>
+          </div>
+
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
             onClick={handleVerify}
             disabled={loading}
-            className="w-full mt-6 gradient-golden text-accent-foreground font-bold py-3 rounded-xl"
+            className="mt-5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-55"
           >
+            <CheckCircle2 className="h-4 w-4" />
             {loading ? "Verifying..." : "Verify OTP"}
-          </button>
-        </div>
+          </motion.button>
+
+          <div className="mt-5 flex items-center justify-center gap-2 text-[9px] text-[#8a938c]">
+            <Sparkles className="h-3.5 w-3.5 text-[#b57d26]" />
+            Almost there — one secure step left
+          </div>
+        </motion.section>
       </div>
     </div>
   );

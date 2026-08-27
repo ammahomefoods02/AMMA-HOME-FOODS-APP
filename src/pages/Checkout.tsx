@@ -1,12 +1,24 @@
 import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  MapPin,
-  CreditCard,
-  Truck,
+  Check,
   CheckCircle2,
+  ChevronRight,
+  CreditCard,
+  Home,
+  LocateFixed,
+  LockKeyhole,
+  MapPin,
+  PackageCheck,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Truck,
+  WalletCards,
 } from "lucide-react";
+
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 
@@ -103,6 +115,106 @@ export default function Checkout() {
 
   const apiUrl =
     import.meta.env.VITE_API_URL || "";
+
+      /*
+   * Premium order-success sound
+   *
+   * Runs only when COD succeeds or Razorpay payment
+   * has been successfully verified and the checkout
+   * changes to the success screen.
+   */
+  useEffect(() => {
+    if (step !== "success") {
+      return;
+    }
+
+    let audioContext: AudioContext | null = null;
+
+    const playSuccessSound = () => {
+      try {
+        const AudioContextClass =
+          window.AudioContext ||
+          (
+            window as typeof window & {
+              webkitAudioContext?: typeof AudioContext;
+            }
+          ).webkitAudioContext;
+
+        if (!AudioContextClass) {
+          return;
+        }
+
+        audioContext = new AudioContextClass();
+
+        const now = audioContext.currentTime;
+
+        const playTone = (
+          frequency: number,
+          start: number,
+          duration: number,
+          volume: number
+        ) => {
+          if (!audioContext) {
+            return;
+          }
+
+          const oscillator =
+            audioContext.createOscillator();
+
+          const gain =
+            audioContext.createGain();
+
+          oscillator.type = "sine";
+
+          oscillator.frequency.setValueAtTime(
+            frequency,
+            now + start
+          );
+
+          gain.gain.setValueAtTime(
+            0.0001,
+            now + start
+          );
+
+          gain.gain.exponentialRampToValueAtTime(
+            volume,
+            now + start + 0.015
+          );
+
+          gain.gain.exponentialRampToValueAtTime(
+            0.0001,
+            now + start + duration
+          );
+
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+
+          oscillator.start(now + start);
+          oscillator.stop(
+            now + start + duration
+          );
+        };
+
+        // Premium ascending confirmation chime
+        playTone(523.25, 0, 0.18, 0.13);
+        playTone(659.25, 0.11, 0.2, 0.12);
+        playTone(783.99, 0.23, 0.32, 0.1);
+      } catch (error) {
+        console.warn(
+          "Unable to play order success sound:",
+          error
+        );
+      }
+    };
+
+    playSuccessSound();
+
+    return () => {
+      if (audioContext) {
+        void audioContext.close();
+      }
+    };
+  }, [step]);
 
   /*
    * Load saved addresses
@@ -690,574 +802,614 @@ export default function Checkout() {
    */
   if (step === "success") {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 animate-fade-in">
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8f7f1] px-6 text-center">
+        <div className="pointer-events-none absolute -left-24 top-20 h-80 w-80 rounded-full bg-[#dcebdd]/70 blur-3xl" />
+        <div className="pointer-events-none absolute -right-20 bottom-20 h-80 w-80 rounded-full bg-[#f0dfb8]/55 blur-3xl" />
 
-        <div className="w-20 h-20 rounded-full bg-success/10 flex items-center justify-center">
-          <CheckCircle2
-            size={48}
-            className="text-success"
-          />
-        </div>
-
-        <h2 className="text-2xl font-bold text-foreground mt-6">
-          Order Placed!
-        </h2>
-
-        <p className="text-sm text-muted-foreground mt-2 text-center">
-          Your order{" "}
-          <span className="font-bold text-accent">
-            {orderResult?.id}
-          </span>{" "}
-          has been placed successfully.
-        </p>
-
-        <p className="text-xs text-muted-foreground mt-1 text-center">
-          You'll receive confirmation via SMS & Email.
-        </p>
-
-        <button
-          type="button"
-          onClick={() =>
-            navigate("/orders")
-          }
-          className="mt-6 gradient-golden text-accent-foreground font-bold px-8 py-3 rounded-xl"
+        <motion.div
+          initial={{ opacity: 0, scale: 0.82, y: 22 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 180, damping: 18 }}
+          className="relative z-10 w-full max-w-sm rounded-[2.2rem] border border-white bg-white/78 p-7 shadow-[0_28px_80px_rgba(42,73,52,0.12)] backdrop-blur-2xl"
         >
-          Track Order
-        </button>
+          <motion.div
+            initial={{ scale: 0.4, rotate: -20 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ delay: 0.12, type: "spring", stiffness: 220 }}
+            className="mx-auto flex h-24 w-24 items-center justify-center rounded-[2rem] bg-[#e7f5e8] text-[#2f7a4d]"
+          >
+            <CheckCircle2 className="h-12 w-12" />
+          </motion.div>
 
-        <button
-          type="button"
-          onClick={() =>
-            navigate("/")
-          }
-          className="mt-3 text-sm text-accent font-semibold"
-        >
-          Back to Home
-        </button>
+          <div className="mx-auto mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#edf4ec] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#39764d]">
+            <Sparkles className="h-3.5 w-3.5" />
+            Order confirmed
+          </div>
+
+          <h2 className="mt-4 font-display text-3xl font-bold text-[#293a30]">
+            Order Placed!
+          </h2>
+
+          <p className="mt-3 text-sm leading-6 text-[#758078]">
+            Your order{" "}
+            <span className="font-bold text-[#39764d]">
+              {orderResult?.id}
+            </span>{" "}
+            has been placed successfully.
+          </p>
+
+          <div className="mt-5 rounded-2xl border border-[#dfe7de] bg-[#f6f8f3] p-4 text-left">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#39764d] shadow-sm">
+                <PackageCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-[#31453a]">
+                  Confirmation sent
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#818b84]">
+                  SMS & email updates will follow.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => navigate("/orders")}
+            className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)]"
+          >
+            Track Order
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/home")}
+            className="mt-3 w-full py-2 text-sm font-semibold text-[#39764d]"
+          >
+            Back to Home
+          </button>
+        </motion.div>
       </div>
     );
   }
 
+  const inputClass =
+    "min-h-[54px] w-full rounded-2xl border border-[#dfe5de] bg-[#fbfcf9] px-4 text-sm text-[#293a30] outline-none transition focus:border-[#78a183] focus:ring-4 focus:ring-[#78a183]/10";
+
   return (
-    <div className="min-h-screen bg-background pb-24">
+    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+      {/* HEADER */}
+      <header className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-6 pt-3">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#e5c66f]/15 blur-2xl" />
 
-      {/* Header */}
-      <div className="gradient-brand px-4 pt-3 pb-4 safe-top flex items-center gap-3">
+        <div className="relative z-10 flex items-center gap-3">
+          <motion.button
+            whileTap={{ scale: 0.88 }}
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-white backdrop-blur-xl"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </motion.button>
 
-        <button
-          type="button"
-          onClick={() =>
-            navigate(-1)
-          }
-          className="p-1 rounded-lg"
-          aria-label="Go back"
-        >
-          <ArrowLeft
-            size={22}
-            style={{
-              color:
-                "hsl(40 100% 97%)",
-            }}
-          />
-        </button>
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#e6c977]">
+              Secure checkout
+            </p>
+            <h1 className="font-display text-2xl font-bold text-white">
+              Checkout
+            </h1>
+          </div>
 
-        <h1
-          className="text-lg font-bold"
-          style={{
-            color:
-              "hsl(40 100% 97%)",
-          }}
-        >
-          Checkout
-        </h1>
-      </div>
+          <div className="ml-auto flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[9px] font-semibold text-white/80 backdrop-blur-xl">
+            <LockKeyhole className="h-3.5 w-3.5 text-[#e6c977]" />
+            Protected
+          </div>
+        </div>
 
-      {/* Progress */}
-      <div className="px-4 py-4 flex items-center gap-2">
+        {/* STEP INDICATOR */}
+        <div className="relative z-10 mt-5 grid grid-cols-2 gap-2">
+          {[
+            { key: "address", label: "Address", icon: MapPin },
+            { key: "payment", label: "Payment", icon: CreditCard },
+          ].map((item, index) => {
+            const Icon = item.icon;
+            const active =
+              step === item.key ||
+              (item.key === "address" && step === "payment");
 
-        <div
-          className={`flex-1 h-1 rounded-full ${
-            step === "address" ||
-            step === "payment"
-              ? "gradient-golden"
-              : "bg-muted"
-          }`}
-        />
+            return (
+              <div
+                key={item.key}
+                className={`rounded-2xl border p-3 transition ${
+                  active
+                    ? "border-white/18 bg-white/12"
+                    : "border-white/10 bg-white/5"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl ${
+                      active
+                        ? "bg-[#e1c26f] text-[#24402d]"
+                        : "bg-white/10 text-white/55"
+                    }`}
+                  >
+                    {index === 0 && step === "payment" ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Icon className="h-4 w-4" />
+                    )}
+                  </div>
 
-        <div
-          className={`flex-1 h-1 rounded-full ${
-            step === "payment"
-              ? "gradient-golden"
-              : "bg-muted"
-          }`}
-        />
-      </div>
-
-      <div className="px-4">
-
-        {/* ADDRESS */}
-        {step === "address" && (
-          <div className="space-y-4 animate-slide-up">
-
-            <div className="flex items-center gap-2">
-              <MapPin
-                size={20}
-                className="text-accent"
-              />
-
-              <h2 className="font-bold text-foreground">
-                Delivery Address
-              </h2>
-            </div>
-
-            {/* Name */}
-            <div>
-              <label className="text-sm text-muted-foreground">
-                Full Name
-              </label>
-
-              <input
-                className="w-full mt-1 px-4 py-3 rounded-xl border border-border bg-card text-foreground text-sm"
-                value={user.name}
-                readOnly
-              />
-            </div>
-
-            {/* Phone */}
-            <div>
-              <label className="text-sm text-muted-foreground">
-                Phone
-              </label>
-
-              <input
-                className="w-full mt-1 px-4 py-3 rounded-xl border border-border bg-card text-foreground text-sm"
-                value={user.phone}
-                readOnly
-              />
-            </div>
-
-            {/* Saved Addresses */}
-            {savedAddresses.length > 0 && (
-              <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
-
-                <p className="font-bold text-sm text-foreground">
-                  Saved Addresses
-                </p>
-
-                {savedAddresses.map(
-                  (address, index) => (
-                    <div
-                      key={
-                        address._id ||
-                        index
-                      }
-                      className={`w-full border rounded-xl p-3 ${
-                        selectedAddressIndex ===
-                        index
-                          ? "border-accent bg-brand-cream"
-                          : "border-border"
+                  <div>
+                    <p className="text-[8px] uppercase tracking-wider text-white/45">
+                      Step {index + 1}
+                    </p>
+                    <p
+                      className={`text-xs font-semibold ${
+                        active ? "text-white" : "text-white/50"
                       }`}
                     >
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedAddressIndex(
-                            index
-                          );
-
-                          setHouse(
-                            address.house ||
-                              ""
-                          );
-
-                          setStreet(
-                            address.street ||
-                              ""
-                          );
-
-                          setCity(
-                            address.city ||
-                              ""
-                          );
-
-                          setPincode(
-                            address.pincode ||
-                              ""
-                          );
-
-                          setLandmark(
-                            address.landmark ||
-                              ""
-                          );
-
-                          setDeliveryLat(
-                            address.lat ??
-                              null
-                          );
-
-                          setDeliveryLng(
-                            address.lng ??
-                              null
-                          );
-                        }}
-                        className="w-full text-left"
-                      >
-
-                        <div className="flex items-center justify-between">
-
-                          <p className="font-semibold text-sm text-foreground">
-                            {address.is_default
-                              ? "Default Address"
-                              : "Saved Address"}
-                          </p>
-
-                          {selectedAddressIndex ===
-                            index && (
-                            <span className="text-green-600 font-bold">
-                              ✓
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {address.house ||
-                            ""}
-                          {address.house &&
-                          address.street
-                            ? ", "
-                            : ""}
-                          {address.street ||
-                            ""}
-                          {address.city
-                            ? `, ${address.city}`
-                            : ""}
-                          {address.pincode
-                            ? ` - ${address.pincode}`
-                            : ""}
-                        </p>
-
-                        {address.landmark && (
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Landmark:{" "}
-                            {
-                              address.landmark
-                            }
-                          </p>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          deleteSavedAddress(
-                            index
-                          )
-                        }
-                        className="text-xs text-red-500 mt-2 font-semibold"
-                      >
-                        Remove
-                      </button>
-
-                    </div>
-                  )
-                )}
+                      {item.label}
+                    </p>
+                  </div>
+                </div>
               </div>
-            )}
+            );
+          })}
+        </div>
+      </header>
 
-            {/* New Address */}
-            <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
-
-              <p className="font-bold text-sm text-foreground">
-                Add Delivery Address
-              </p>
-
-              <input
-                className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground"
-                placeholder="House / Flat No"
-                value={house}
-                onChange={(event) =>
-                  setHouse(
-                    event.target.value
-                  )
-                }
-              />
-
-              <input
-                className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground"
-                placeholder="Street / Area"
-                value={street}
-                onChange={(event) =>
-                  setStreet(
-                    event.target.value
-                  )
-                }
-              />
-
-              <div className="grid grid-cols-2 gap-3">
-
-                <input
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground"
-                  placeholder="City"
-                  value={city}
-                  onChange={(event) =>
-                    setCity(
-                      event.target.value
-                    )
-                  }
-                />
-
-                <input
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground"
-                  placeholder="Pincode"
-                  value={pincode}
-                  maxLength={6}
-                  inputMode="numeric"
-                  onChange={(event) =>
-                    setPincode(
-                      event.target.value.replace(
-                        /\D/g,
-                        ""
-                      )
-                    )
-                  }
-                />
-
-              </div>
-
-              <input
-                className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground"
-                placeholder="Landmark (optional)"
-                value={landmark}
-                onChange={(event) =>
-                  setLandmark(
-                    event.target.value
-                  )
-                }
-              />
-
-            </div>
-
-            {/* Location */}
-            <div className="bg-card rounded-2xl p-4 border border-border space-y-3">
-
-              <p className="font-bold text-sm text-foreground">
-                Delivery Location
-              </p>
-
-              <p className="text-xs text-muted-foreground">
-                If you are ordering from a different place, enable live location so our delivery team can find you correctly.
-              </p>
-
-              <button
-                type="button"
-                onClick={
-                  useCheckoutLocation
-                }
-                className="w-full bg-secondary text-secondary-foreground font-semibold py-3 rounded-xl"
-              >
-                Use Current Location
-              </button>
-
-              {locationStatus && (
-                <p className="text-xs text-muted-foreground">
-                  {locationStatus}
+      <main className="px-4 pt-5">
+        <AnimatePresence mode="wait">
+          {step === "address" && (
+            <motion.section
+              key="address"
+              initial={{ opacity: 0, x: -18 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -12 }}
+              transition={{ duration: 0.25 }}
+            >
+              <div className="mb-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+                  Delivery
                 </p>
+                <h2 className="mt-1 font-display text-2xl font-bold text-[#293a30]">
+                  Where should we deliver?
+                </h2>
+                <p className="mt-1 text-[11px] text-[#818b84]">
+                  Choose a saved address or add a new one.
+                </p>
+              </div>
+
+              {/* CUSTOMER */}
+              <div className="rounded-[1.6rem] border border-white bg-white/85 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]">
+                    <Home className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#8a938d]">
+                      Customer
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-[#31453a]">
+                      {user.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#7d877f]">{user.phone}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* SAVED ADDRESSES */}
+              {savedAddresses.length > 0 && (
+                <section className="mt-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="font-display text-lg font-bold text-[#2b3d32]">
+                      Saved Addresses
+                    </h3>
+                    <span className="rounded-full bg-[#edf4ec] px-2.5 py-1 text-[9px] font-semibold text-[#39764d]">
+                      {savedAddresses.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {savedAddresses.map((address, index) => {
+                      const selected = selectedAddressIndex === index;
+
+                      return (
+                        <motion.div
+                          whileTap={{ scale: 0.99 }}
+                          key={address._id || index}
+                          className={`rounded-[1.4rem] border p-3 transition ${
+                            selected
+                              ? "border-[#8db296] bg-[#edf5eb] shadow-[0_8px_24px_rgba(57,118,77,0.08)]"
+                              : "border-[#e1e7e0] bg-white"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAddressIndex(index);
+                              setHouse(address.house || "");
+                              setStreet(address.street || "");
+                              setCity(address.city || "");
+                              setPincode(address.pincode || "");
+                              setLandmark(address.landmark || "");
+                              setDeliveryLat(address.lat ?? null);
+                              setDeliveryLng(address.lng ?? null);
+                            }}
+                            className="w-full text-left"
+                          >
+                            <div className="flex items-start gap-3">
+                              <div
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                                  selected
+                                    ? "bg-[#39764d] text-white"
+                                    : "bg-[#eef2ed] text-[#647269]"
+                                }`}
+                              >
+                                <MapPin className="h-4 w-4" />
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <p className="text-xs font-semibold text-[#31453a]">
+                                    {address.is_default
+                                      ? "Default Address"
+                                      : "Saved Address"}
+                                  </p>
+
+                                  {selected && (
+                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#39764d] text-white">
+                                      <Check className="h-3 w-3" />
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="mt-1 text-[11px] leading-5 text-[#758078]">
+                                  {address.house || ""}
+                                  {address.house && address.street ? ", " : ""}
+                                  {address.street || ""}
+                                  {address.city ? `, ${address.city}` : ""}
+                                  {address.pincode ? ` - ${address.pincode}` : ""}
+                                </p>
+
+                                {address.landmark && (
+                                  <p className="mt-1 text-[10px] text-[#8b948e]">
+                                    Landmark: {address.landmark}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteSavedAddress(index)}
+                            className="mt-2 flex items-center gap-1.5 pl-12 text-[10px] font-semibold text-red-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Remove from this checkout
+                          </button>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
 
-              {deliveryLat !== null &&
-                deliveryLng !== null && (
-                  <p className="text-xs text-muted-foreground">
-                    Location:{" "}
-                    {deliveryLat.toFixed(
-                      5
-                    )}
-                    ,{" "}
-                    {deliveryLng.toFixed(
-                      5
-                    )}
+              {/* NEW ADDRESS */}
+              <section className="mt-4 rounded-[1.7rem] border border-white bg-white/85 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]">
+                    <MapPin className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#2b3d32]">
+                      Delivery Address
+                    </h3>
+                    <p className="text-[10px] text-[#858f88]">
+                      Add or adjust your delivery details.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  <input
+                    className={inputClass}
+                    placeholder="House / Flat No"
+                    value={house}
+                    onChange={(event) => setHouse(event.target.value)}
+                  />
+
+                  <input
+                    className={inputClass}
+                    placeholder="Street / Area"
+                    value={street}
+                    onChange={(event) => setStreet(event.target.value)}
+                  />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      className={inputClass}
+                      placeholder="City"
+                      value={city}
+                      onChange={(event) => setCity(event.target.value)}
+                    />
+
+                    <input
+                      className={inputClass}
+                      placeholder="Pincode"
+                      value={pincode}
+                      maxLength={6}
+                      inputMode="numeric"
+                      onChange={(event) =>
+                        setPincode(event.target.value.replace(/\D/g, ""))
+                      }
+                    />
+                  </div>
+
+                  <input
+                    className={inputClass}
+                    placeholder="Landmark (optional)"
+                    value={landmark}
+                    onChange={(event) => setLandmark(event.target.value)}
+                  />
+                </div>
+              </section>
+
+              {/* LIVE LOCATION */}
+              <section className="mt-4 rounded-[1.6rem] border border-[#dce5db] bg-[#edf4ea] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#39764d] shadow-sm">
+                    <LocateFixed className="h-5 w-5" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-[#31453a]">
+                      Live Delivery Location
+                    </h3>
+                    <p className="mt-1 text-[10px] leading-5 text-[#7b877e]">
+                      Add your current location when ordering from a different
+                      place so the delivery team can find you easily.
+                    </p>
+                  </div>
+                </div>
+
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  onClick={useCheckoutLocation}
+                  className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-white font-semibold text-[#39764d] shadow-sm"
+                >
+                  <LocateFixed className="h-4 w-4" />
+                  Use Current Location
+                </motion.button>
+
+                {locationStatus && (
+                  <p className="mt-2 text-[10px] leading-5 text-[#758078]">
+                    {locationStatus}
                   </p>
                 )}
 
-            </div>
+                {deliveryLat !== null && deliveryLng !== null && (
+                  <div className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[9px] font-medium text-[#6d7971]">
+                    {deliveryLat.toFixed(5)}, {deliveryLng.toFixed(5)}
+                  </div>
+                )}
+              </section>
 
-            {/* Continue */}
-            <button
-              type="button"
-              onClick={() =>
-                setStep("payment")
-              }
-              disabled={
-                !house ||
-                !street ||
-                !city ||
-                pincode.length !== 6
-              }
-              className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl disabled:opacity-50 active:scale-95 transition-transform"
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => setStep("payment")}
+                disabled={
+                  !house ||
+                  !street ||
+                  !city ||
+                  pincode.length !== 6
+                }
+                className="mt-5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-45"
+              >
+                Continue to Payment
+                <ChevronRight className="h-4 w-4" />
+              </motion.button>
+            </motion.section>
+          )}
+
+          {step === "payment" && (
+            <motion.section
+              key="payment"
+              initial={{ opacity: 0, x: 18 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 12 }}
+              transition={{ duration: 0.25 }}
             >
-              Continue to Payment
-            </button>
-
-          </div>
-        )}
-
-        {/* PAYMENT */}
-        {step === "payment" && (
-          <div className="space-y-4 animate-slide-up">
-
-            <div className="flex items-center gap-2">
-
-              <CreditCard
-                size={20}
-                className="text-accent"
-              />
-
-              <h2 className="font-bold text-foreground">
-                Payment Method
-              </h2>
-
-            </div>
-
-            {/* COD */}
-            <button
-              type="button"
-              onClick={() =>
-                setPaymentMethod("cod")
-              }
-              className={`w-full p-4 rounded-xl border-2 flex items-center gap-3 transition-all ${
-                paymentMethod === "cod"
-                  ? "border-accent bg-brand-cream"
-                  : "border-border bg-card"
-              }`}
-            >
-
-              <Truck
-                size={24}
-                className="text-accent"
-              />
-
-              <div className="text-left">
-
-                <p className="font-semibold text-sm text-foreground">
-                  Cash on Delivery
+              <div className="mb-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+                  Payment
                 </p>
-
-                <p className="text-xs text-muted-foreground">
-                  Pay when you receive
+                <h2 className="mt-1 font-display text-2xl font-bold text-[#293a30]">
+                  Choose payment method
+                </h2>
+                <p className="mt-1 text-[11px] text-[#818b84]">
+                  Your payment is processed securely.
                 </p>
-
               </div>
 
-            </button>
-
-            {/* Razorpay */}
-            <button
-              type="button"
-              onClick={() =>
-                setPaymentMethod(
-                  "razorpay"
-                )
-              }
-              className={`w-full p-4 rounded-xl border-2 flex items-center gap-3 transition-all ${
-                paymentMethod ===
-                "razorpay"
-                  ? "border-accent bg-brand-cream"
-                  : "border-border bg-card"
-              }`}
-            >
-
-              <CreditCard
-                size={24}
-                className="text-accent"
-              />
-
-              <div className="text-left">
-
-                <p className="font-semibold text-sm text-foreground">
-                  Pay Online (Razorpay)
-                </p>
-
-                <p className="text-xs text-muted-foreground">
-                  UPI, Cards, Net Banking
-                </p>
-
-              </div>
-
-            </button>
-
-            {/* Order Summary */}
-            <div className="bg-card rounded-2xl p-4 border border-border space-y-2 mt-4">
-
-              <h3 className="font-bold text-sm text-foreground">
-                Order Summary
-              </h3>
-
-              {items.map((item) => (
-                <div
-                  key={`${item.product.id}-${item.variant.weight}`}
-                  className="flex justify-between gap-3 text-sm"
+              <div className="space-y-3">
+                <motion.button
+                  whileTap={{ scale: 0.985 }}
+                  type="button"
+                  onClick={() => setPaymentMethod("cod")}
+                  className={`flex w-full items-center gap-4 rounded-[1.6rem] border p-4 text-left transition ${
+                    paymentMethod === "cod"
+                      ? "border-[#8db296] bg-[#edf5eb] shadow-[0_10px_28px_rgba(57,118,77,0.08)]"
+                      : "border-[#e0e6df] bg-white"
+                  }`}
                 >
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                      paymentMethod === "cod"
+                        ? "bg-[#39764d] text-white"
+                        : "bg-[#eef2ed] text-[#647269]"
+                    }`}
+                  >
+                    <Truck className="h-5 w-5" />
+                  </div>
 
-                  <span className="text-muted-foreground">
-                    {item.product.name}{" "}
-                    ({item.variant.weight}){" "}
-                    ×{item.quantity}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[#31453a]">
+                      Cash on Delivery
+                    </p>
+                    <p className="mt-1 text-[10px] text-[#7e8981]">
+                      Pay when your order arrives
+                    </p>
+                  </div>
 
-                  <span className="text-foreground whitespace-nowrap">
-                    ₹
-                    {item.variant.price *
-                      item.quantity}
-                  </span>
+                  {paymentMethod === "cod" && (
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#39764d] text-white">
+                      <Check className="h-3.5 w-3.5" />
+                    </div>
+                  )}
+                </motion.button>
 
-                </div>
-              ))}
+                <motion.button
+                  whileTap={{ scale: 0.985 }}
+                  type="button"
+                  onClick={() => setPaymentMethod("razorpay")}
+                  className={`flex w-full items-center gap-4 rounded-[1.6rem] border p-4 text-left transition ${
+                    paymentMethod === "razorpay"
+                      ? "border-[#8db296] bg-[#edf5eb] shadow-[0_10px_28px_rgba(57,118,77,0.08)]"
+                      : "border-[#e0e6df] bg-white"
+                  }`}
+                >
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                      paymentMethod === "razorpay"
+                        ? "bg-[#39764d] text-white"
+                        : "bg-[#eef2ed] text-[#647269]"
+                    }`}
+                  >
+                    <WalletCards className="h-5 w-5" />
+                  </div>
 
-              <div className="border-t border-border pt-2 flex justify-between font-bold text-foreground">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[#31453a]">
+                      Pay Online
+                    </p>
+                    <p className="mt-1 text-[10px] text-[#7e8981]">
+                      UPI, cards & net banking via Razorpay
+                    </p>
+                  </div>
 
-                <span>Total</span>
-
-                <span>
-                  ₹{totalPrice}
-                </span>
-
+                  {paymentMethod === "razorpay" && (
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#39764d] text-white">
+                      <Check className="h-3.5 w-3.5" />
+                    </div>
+                  )}
+                </motion.button>
               </div>
 
-            </div>
+              {/* ORDER SUMMARY */}
+              <section className="mt-5 rounded-[1.7rem] border border-white bg-white/88 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]">
+                    <PackageCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#2b3d32]">
+                      Order Summary
+                    </h3>
+                    <p className="text-[10px] text-[#858f88]">
+                      {items.length} product{items.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                </div>
 
-            {/* Place order */}
-            <button
-              type="button"
-              onClick={
-                handlePlaceOrder
-              }
-              disabled={placingOrder}
-              className="w-full gradient-golden text-accent-foreground font-bold py-3 rounded-xl active:scale-95 transition-transform disabled:opacity-60"
-            >
-              {placingOrder
-                ? "Placing Order..."
-                : paymentMethod ===
-                  "cod"
-                ? "Place Order (COD)"
-                : `Pay ₹${totalPrice}`}
-            </button>
+                <div className="mt-4 space-y-3">
+                  {items.map((item) => (
+                    <div
+                      key={`${item.product.id}-${item.variant.weight}`}
+                      className="flex items-center gap-3"
+                    >
+                      <img
+                        src={item.product.image}
+                        alt={item.product.name}
+                        className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                      />
 
-            {/* Back */}
-            <button
-              type="button"
-              onClick={() =>
-                setStep("address")
-              }
-              disabled={placingOrder}
-              className="w-full text-sm text-accent font-semibold py-2 disabled:opacity-50"
-            >
-              ← Back to Address
-            </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-[#31453a]">
+                          {item.product.name}
+                        </p>
+                        <p className="mt-0.5 text-[9px] text-[#8a938d]">
+                          {item.variant.weight} × {item.quantity}
+                        </p>
+                      </div>
 
-          </div>
-        )}
+                      <p className="text-xs font-bold text-[#235c3a]">
+                        ₹{item.variant.price * item.quantity}
+                      </p>
+                    </div>
+                  ))}
+                </div>
 
-      </div>
+                <div className="mt-4 border-t border-[#e4e9e3] pt-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-lg font-bold text-[#293a30]">
+                      Total
+                    </span>
+                    <span className="text-xl font-bold text-[#235c3a]">
+                      ₹{totalPrice}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              <div className="mt-4 flex items-center justify-center gap-2 text-[10px] text-[#7f8a82]">
+                <ShieldCheck className="h-4 w-4 text-[#39764d]" />
+                Secure transaction & protected checkout
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={handlePlaceOrder}
+                disabled={placingOrder}
+                className="mt-5 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] px-5 font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-55"
+              >
+                {placingOrder ? (
+                  "Processing..."
+                ) : paymentMethod === "cod" ? (
+                  <>
+                    <Truck className="h-4 w-4" />
+                    Place Order • ₹{totalPrice}
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="h-4 w-4" />
+                    Pay Securely • ₹{totalPrice}
+                  </>
+                )}
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={() => setStep("address")}
+                disabled={placingOrder}
+                className="mt-2 w-full py-3 text-sm font-semibold text-[#39764d] disabled:opacity-50"
+              >
+                Back to Address
+              </button>
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </main>
     </div>
   );
 }

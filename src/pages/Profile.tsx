@@ -1,8 +1,19 @@
-import { useNavigate } from 'react-router-dom';
-import { useEffect } from 'react';
-import { ArrowLeft, User, ShoppingBag, MapPin, LogOut, Shield, Phone, Mail, ChevronRight } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import BottomNav from '@/components/BottomNav';
+import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import {
+  ChevronRight,
+  LogOut,
+  Mail,
+  MapPin,
+  Phone,
+  Shield,
+  ShoppingBag,
+  Sparkles,
+  User,
+} from "lucide-react";
+
+import { useAuth } from "@/context/AuthContext";
+import BottomNav from "@/components/BottomNav";
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -10,70 +21,203 @@ export default function Profile() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 pb-20">
-        <User size={80} className="text-muted-foreground/30" />
-        <h2 className="text-xl font-bold text-foreground mt-4">Login to your account</h2>
-        <p className="text-sm text-muted-foreground mt-2 text-center">View orders, manage profile and more</p>
-        <div className="flex gap-3 mt-6">
-          <button onClick={() => navigate('/login')} className="gradient-golden text-accent-foreground font-bold px-8 py-3 rounded-xl">Login</button>
-          <button onClick={() => navigate('/signup')} className="bg-secondary text-secondary-foreground font-bold px-8 py-3 rounded-xl">Sign Up</button>
-        </div>
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8f7f1] px-6 pb-28 text-center">
+        <div className="pointer-events-none absolute -left-24 top-28 h-72 w-72 rounded-full bg-[#dcebdd]/70 blur-3xl" />
+        <div className="pointer-events-none absolute -right-24 bottom-24 h-72 w-72 rounded-full bg-[#f0dfb8]/55 blur-3xl" />
+
+        <motion.div
+          initial={{ opacity: 0, y: 16, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          className="relative z-10"
+        >
+          <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-[2rem] border border-white bg-white/80 text-[#39764d] shadow-[0_18px_50px_rgba(42,73,52,0.10)]">
+            <User className="h-10 w-10" />
+          </div>
+
+          <h2 className="mt-5 font-display text-3xl font-bold text-[#293a30]">
+            Login to your account
+          </h2>
+
+          <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-[#7b857d]">
+            View your orders, saved addresses and profile details.
+          </p>
+
+          <div className="mt-6 flex gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="min-h-[50px] rounded-2xl bg-[#1f5b3a] px-7 font-semibold text-white"
+            >
+              Login
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/signup")}
+              className="min-h-[50px] rounded-2xl border border-[#dce4dc] bg-white px-7 font-semibold text-[#39764d]"
+            >
+              Sign Up
+            </button>
+          </div>
+        </motion.div>
+
         <BottomNav />
       </div>
     );
   }
 
   const menuItems = [
-    { icon: ShoppingBag, label: 'My Orders', sub: `${orders.length} orders`, path: '/orders' },
-    { icon: MapPin, label: 'Saved Addresses', sub: 'Home, Work & Other addresses', path: '/addresses' },
-    { icon: Phone, label: 'Contact Us', sub: '+91 6300787801', path: '/contact' },
-    ...(isAdmin ? [{ icon: Shield, label: 'Admin Panel', sub: 'Manage store', path: '/admin' }] : []),
+    {
+      icon: ShoppingBag,
+      label: "My Orders",
+      sub: `${orders.length} order${orders.length === 1 ? "" : "s"}`,
+      path: "/orders",
+    },
+    {
+      icon: MapPin,
+      label: "Saved Addresses",
+      sub: "Manage delivery locations",
+      path: "/addresses",
+    },
+    {
+      icon: Phone,
+      label: "Contact Us",
+      sub: "+91 6300787801",
+      path: "/contact",
+    },
+    ...(isAdmin
+      ? [
+          {
+            icon: Shield,
+            label: "Admin Panel",
+            sub: "Manage store operations",
+            path: "/admin",
+          },
+        ]
+      : []),
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-20">
-      <div className="gradient-brand px-4 pt-3 pb-6 safe-top">
-        <h1 className="text-lg font-bold" style={{ color: 'hsl(40 100% 97%)' }}>Profile</h1>
-        <div className="mt-4 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full gradient-golden flex items-center justify-center text-accent-foreground text-2xl font-bold">
-            {user.name.charAt(0)}
+    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+      {/* PROFILE HERO */}
+      <section className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-7 pt-4">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[#e5c66f]/15 blur-2xl" />
+
+        <div className="relative z-10">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#e5c877] backdrop-blur-xl">
+            <Sparkles className="h-3.5 w-3.5" />
+            My Account
           </div>
-          <div>
-            <h2 className="text-lg font-bold" style={{ color: 'hsl(40 100% 97%)' }}>{user.name}</h2>
-            <p className="text-xs flex items-center gap-1" style={{ color: 'hsl(38 60% 80%)' }}>
-              <Mail size={12} /> {user.email}
-            </p>
-            <p className="text-xs flex items-center gap-1 mt-0.5" style={{ color: 'hsl(38 60% 80%)' }}>
-              <Phone size={12} /> {user.phone}
-            </p>
+
+          <div className="mt-5 flex items-center gap-4">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[1.7rem] border border-white/15 bg-white/12 font-display text-3xl font-bold text-[#f0d17b] shadow-lg backdrop-blur-xl">
+              {user.name.charAt(0).toUpperCase()}
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                Welcome back
+              </p>
+
+              <h1 className="mt-1 truncate font-display text-2xl font-bold text-white">
+                {user.name}
+              </h1>
+
+              <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] text-white/65">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-[#e5c877]" />
+                <span className="truncate">{user.email}</span>
+              </p>
+
+              <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/65">
+                <Phone className="h-3.5 w-3.5 text-[#e5c877]" />
+                {user.phone}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <div className="rounded-2xl border border-white/12 bg-white/10 p-3 backdrop-blur-xl">
+              <p className="text-[9px] uppercase tracking-wider text-white/45">
+                Orders
+              </p>
+              <p className="mt-1 font-display text-xl font-bold text-white">
+                {orders.length}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/12 bg-white/10 p-3 backdrop-blur-xl">
+              <p className="text-[9px] uppercase tracking-wider text-white/45">
+                Account
+              </p>
+              <p className="mt-1 text-sm font-semibold text-[#f0d17b]">
+                Active
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="px-4 py-4 space-y-2">
-        {menuItems.map(item => (
-          <button
-            key={item.label}
-            onClick={() => navigate(item.path)}
-            className="w-full bg-card rounded-xl p-4 border border-border flex items-center gap-3 active:scale-[0.98] transition-transform"
-          >
-            <item.icon size={20} className="text-accent" />
-            <div className="text-left flex-1">
-              <p className="font-semibold text-sm text-foreground">{item.label}</p>
-              <p className="text-xs text-muted-foreground">{item.sub}</p>
-            </div>
-            <ChevronRight size={16} className="text-muted-foreground" />
-          </button>
-        ))}
+      <main className="px-4 pt-5">
+        <div className="mb-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+            Account
+          </p>
+          <h2 className="mt-1 font-display text-2xl font-bold text-[#293a30]">
+            Manage your account
+          </h2>
+        </div>
+
+        <div className="space-y-3">
+          {menuItems.map((item, index) => {
+            const Icon = item.icon;
+
+            return (
+              <motion.button
+                key={item.label}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.06 }}
+                whileTap={{ scale: 0.985 }}
+                type="button"
+                onClick={() => navigate(item.path)}
+                className="flex w-full items-center gap-3 rounded-[1.5rem] border border-white bg-white/88 p-4 text-left shadow-[0_12px_35px_rgba(38,72,50,0.06)]"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#edf4ec] text-[#39764d]">
+                  <Icon className="h-5 w-5" />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-[#31453a]">
+                    {item.label}
+                  </p>
+                  <p className="mt-1 truncate text-[10px] text-[#858f88]">
+                    {item.sub}
+                  </p>
+                </div>
+
+                <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+              </motion.button>
+            );
+          })}
+        </div>
 
         <button
-          onClick={() => { logout(); navigate('/'); }}
-          className="w-full bg-card rounded-xl p-4 border border-destructive/20 flex items-center gap-3 mt-4"
+          type="button"
+          onClick={() => {
+            logout();
+            navigate("/");
+          }}
+          className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-red-100 bg-red-50 text-sm font-semibold text-red-600"
         >
-          <LogOut size={20} className="text-destructive" />
-          <span className="font-semibold text-sm text-destructive">Logout</span>
+          <LogOut className="h-4 w-4" />
+          Logout
         </button>
-      </div>
+
+        <p className="mt-5 text-center text-[9px] text-[#98a099]">
+          Amma Home Foods • Secure customer account
+        </p>
+      </main>
+
       <BottomNav />
     </div>
   );

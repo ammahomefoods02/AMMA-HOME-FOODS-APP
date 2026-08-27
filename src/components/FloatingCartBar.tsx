@@ -1,14 +1,28 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { X } from "lucide-react";
+import {
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import {
+  ChevronRight,
+  ShoppingBag,
+  X,
+} from "lucide-react";
+
 import { useCart } from "@/context/CartContext";
 
 export default function FloatingCartBar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { totalItems, items, removeFromCart } = useCart();
-  const [navVisible, setNavVisible] = useState(true);
+  const {
+    totalItems,
+    items,
+    removeFromCart,
+  } = useCart();
+
+  const [navVisible, setNavVisible] =
+    useState(true);
 
   useEffect(() => {
     let lastY = window.scrollY;
@@ -16,7 +30,10 @@ export default function FloatingCartBar() {
     const handleScroll = () => {
       const currentY = window.scrollY;
 
-      if (currentY > lastY && currentY > 80) {
+      if (
+        currentY > lastY &&
+        currentY > 90
+      ) {
         setNavVisible(false);
       } else {
         setNavVisible(true);
@@ -25,8 +42,17 @@ export default function FloatingCartBar() {
       lastY = currentY;
     };
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    window.addEventListener(
+      "scroll",
+      handleScroll,
+      { passive: true }
+    );
+
+    return () =>
+      window.removeEventListener(
+        "scroll",
+        handleScroll
+      );
   }, []);
 
   const hiddenPages = [
@@ -41,7 +67,10 @@ export default function FloatingCartBar() {
     "/admin",
   ];
 
-  if (totalItems === 0 || hiddenPages.includes(location.pathname)) {
+  if (
+    totalItems === 0 ||
+    hiddenPages.includes(location.pathname)
+  ) {
     return null;
   }
 
@@ -49,52 +78,55 @@ export default function FloatingCartBar() {
 
   return (
     <div
-      className={`fixed left-0 right-0 z-50 flex justify-center px-4 transition-all duration-300 ${
-        navVisible ? "bottom-16" : "bottom-2"
+      className={`fixed left-3 right-3 z-[65] transition-all duration-300 ${
+        navVisible
+          ? "bottom-[86px] translate-y-0 opacity-100"
+          : "bottom-3 translate-y-0 opacity-100"
       }`}
     >
-      <div className="max-w-md w-full bg-white rounded-full shadow-xl border border-border px-3 py-2 flex items-center gap-3">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <img
-            src={firstItem.product.image}
-            alt={firstItem.product.name}
-            className="w-10 h-10 rounded-full object-cover"
-          />
-
-          <div className="min-w-0">
-            <p className="text-sm font-bold truncate">
-              {firstItem.product.name}
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate("/cart")}
-              className="text-xs text-red-500 font-semibold"
-            >
-              View Menu ›
-            </button>
-          </div>
-        </div>
+      <div className="mx-auto flex max-w-md items-center gap-3 rounded-[1.5rem] border border-white/90 bg-[#173f2d]/95 p-2.5 shadow-[0_18px_50px_rgba(20,61,41,0.27)] backdrop-blur-2xl">
+        <img
+          src={firstItem.product.image}
+          alt={firstItem.product.name}
+          className="h-11 w-11 shrink-0 rounded-xl border border-white/15 object-cover"
+        />
 
         <button
           type="button"
           onClick={() => navigate("/cart")}
-          className="bg-red-500 text-white rounded-full px-5 py-2 font-bold text-sm leading-tight"
+          className="min-w-0 flex-1 text-left"
         >
+          <p className="truncate text-xs font-bold text-white">
+            {firstItem.product.name}
+          </p>
+
+          <p className="mt-1 text-[10px] font-medium text-white/55">
+            {totalItems} item{totalItems === 1 ? "" : "s"} in your cart
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate("/cart")}
+          className="flex h-10 items-center gap-1.5 rounded-xl bg-[#e1c26f] px-3 text-[10px] font-bold text-[#23402c] shadow-lg active:scale-95"
+        >
+          <ShoppingBag className="h-3.5 w-3.5" />
           View Cart
-          <br />
-          <span className="text-xs font-medium">
-            {totalItems} item{totalItems > 1 ? "s" : ""}
-          </span>
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
 
         <button
           type="button"
           onClick={() =>
-            removeFromCart(firstItem.product.id, firstItem.variant.weight)
+            removeFromCart(
+              firstItem.product.id,
+              firstItem.variant.weight
+            )
           }
-          className="w-7 h-7 rounded-full bg-muted text-muted-foreground flex items-center justify-center"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/60 active:bg-white/15"
+          aria-label="Remove first item"
         >
-          <X size={14} />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

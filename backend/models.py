@@ -2,7 +2,7 @@ from pydantic import BaseModel, EmailStr, Field
 from typing import List, Optional, Literal
 from datetime import datetime
 
-class PriceTier(BaseModel):
+class ProductVariant(BaseModel):
     weight: str
     price: int
 
@@ -29,9 +29,19 @@ class Product(BaseModel):
     subtitle: Optional[str] = ""
     description: Optional[str] = ""
     image: str
-    category: Literal["Pickles", "Pindi Vantalu"]
+
+    category: Literal[
+        "pickles",
+        "pindi-vantalu"
+    ]
+
     tags: List[str] = []
-    prices: List[PriceTier]
+
+    variants: List[PriceTier]
+
+    isVeg: bool = True
+    rating: float = 5.0
+    reviews: int = 0
     is_active: bool = True
 
 class CartItem(BaseModel):

@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
+
 from models import OrderStatusUpdate
-from middleware.auth_middleware import require_admin
 from config import settings
-from fastapi import Depends
 from middleware.admin_middleware import get_admin_user
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
@@ -27,6 +26,16 @@ async def all_contacts():
     items = []
     async for c in db.contacts.find().sort("created_at", -1):
         c["_id"] = str(c["_id"]); items.append(c)
+    return items
+
+@router.get("/products")
+async def all_products():
+    items = []
+
+    async for product in db.products.find().sort("name", 1):
+        product["_id"] = str(product["_id"])
+        items.append(product)
+
     return items
 
 @router.get("/stats")

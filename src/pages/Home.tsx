@@ -1,335 +1,494 @@
-import { useNavigate } from 'react-router-dom';
-import { MapPin, Star, ChevronRight, Flame } from 'lucide-react';
-import { pickles, pindiVantalu } from '@/data/products';
-import ProductCard from '@/components/ProductCard';
-import BottomNav from '@/components/BottomNav';
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  ChevronRight,
+  Flame,
+  Leaf,
+  LocateFixed,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
+
+import type { Product } from "@/data/products";
+import { getProducts } from "@/services/productsApi";
+import ProductCard from "@/components/ProductCard";
+import BottomNav from "@/components/BottomNav";
 import { getUserLocation } from "@/utils/location.tsx";
 
-const categories = [
-  { id: 'pickles', name: 'Pickles', emoji: '🥒', path: '/pickles', count: pickles.length },
-  { id: 'pindi', name: 'Pindi Vantalu', emoji: '🍘', path: '/pindi-vantalu', count: pindiVantalu.length },
-];
+type SavedAddress = {
+  text?: string;
+  name?: string;
+  house?: string;
+  street?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+};
+
+function addressLabel(address: SavedAddress) {
+  if (address.text) return address.text;
+
+  const parts = [
+    address.house,
+    address.street,
+    address.city,
+    address.state,
+    address.pincode,
+  ].filter(Boolean);
+
+  return parts.length ? parts.join(", ") : "Saved address";
+}
 
 export default function Home() {
   const navigate = useNavigate();
 
-  const bestSellers = [
-    ...pickles.slice(0, 3),
-    ...pindiVantalu.slice(0, 2),
-  ];
+  const [products, setProducts] = useState<Product[]>([]);
+
+const pickles = products.filter(
+  (product) =>
+    String(product.category).toLowerCase() === "pickles"
+);
+
+const pindiVantalu = products.filter((product) => {
+  const category = String(product.category).toLowerCase();
+
+  return (
+    category === "pindi-vantalu" ||
+    category === "pindi vantalu"
+  );
+});
+
+const bestSellers = [
+  ...pickles.slice(0, 3),
+  ...pindiVantalu.slice(0, 2),
+];
+
+const categories = [
+  {
+    id: "pickles",
+    name: "Pickles",
+    subtitle: "Traditional & bold",
+    icon: Leaf,
+    path: "/pickles",
+    count: pickles.length,
+  },
+  {
+    id: "pindi",
+    name: "Pindi Vantalu",
+    subtitle: "Crispy homemade snacks",
+    icon: UtensilsCrossed,
+    path: "/pindi-vantalu",
+    count: pindiVantalu.length,
+  },
+];
 
   const [locationText, setLocationText] = useState("Detecting location...");
-  const [showLocationPopup, setShowLocationPopup] = useState(false);
   const [showLocationSheet, setShowLocationSheet] = useState(false);
-  const [savedAddresses, setSavedAddresses] = useState([]);
-  
-useEffect(() => {
-  const savedAddress = localStorage.getItem("selected_address");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [locating, setLocating] = useState(false);
 
-  if (!savedAddress) {
-    setShowLocationSheet(true);
-  } else {
+  useEffect(() => {
+  let mounted = true;
+
+  const loadProducts = async () => {
     try {
-      const parsed = JSON.parse(savedAddress);
-      setLocationText(parsed.text || "Saved location");
-    } catch {
-      setLocationText("Saved location");
-    }
-  }
+      const data = await getProducts();
 
-  const storedAddresses = localStorage.getItem("saved_addresses");
+      if (mounted) {
+        setProducts(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error("Failed to load products:", error);
 
-  if (storedAddresses) {
-    try {
-      setSavedAddresses(JSON.parse(storedAddresses));
-    } catch {
-      setSavedAddresses([]);
-    }
-  }
-
-  const loadLocation = async () => {
-    try {
-      const loc = await getUserLocation();
-      setLocationText(`${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`);
-    } catch {
-      setLocationText("Enable location");
-      setShowLocationSheet(true);
+      if (mounted) {
+        setProducts([]);
+      }
     }
   };
 
-  loadLocation();
+  void loadProducts();
+
+  return () => {
+    mounted = false;
+  };
 }, []);
 
-  return (
-    <div className="pb-20 bg-background min-h-screen">
-      {/* Header */}
-      <div className="gradient-brand px-4 pt-3 pb-6 safe-top">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MapPin size={16} className="text-brand-golden" />
-      <div>
-         <p
-           className="text-xs font-medium"
-           style={{ color: 'hsl(38 60% 80%)' }}
-         >
-           Deliver to
-         </p>
+  const detectLocation = async () => {
+    setLocating(true);
 
-          <p
-            className="text-sm font-bold"
-            style={{ color: 'hsl(40 100% 97%)' }}
-          >   
-            {locationText}
-          </p>
-        </div>
-          </div>
-          <button onClick={() => navigate('/profile')} className="w-9 h-9 rounded-full overflow-hidden border-2" style={{ borderColor: 'hsl(38 90% 50%)' }}>
-            <img src="/icon-192.png" alt="profile" className="w-full h-full object-cover" />
+    try {
+      const loc = await getUserLocation();
+      const text = `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`;
+
+      setLocationText(text);
+
+      localStorage.setItem(
+        "selected_address",
+        JSON.stringify({ text, lat: loc.lat, lng: loc.lng })
+      );
+
+      setShowLocationSheet(false);
+    } catch {
+      setLocationText("Enable location");
+      setShowLocationSheet(true);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  useEffect(() => {
+    const savedAddress = localStorage.getItem("selected_address");
+
+    if (!savedAddress) {
+      setShowLocationSheet(true);
+    } else {
+      try {
+        const parsed = JSON.parse(savedAddress) as SavedAddress;
+        setLocationText(addressLabel(parsed));
+      } catch {
+        setLocationText("Saved location");
+      }
+    }
+
+    const storedAddresses = localStorage.getItem("saved_addresses");
+
+    if (storedAddresses) {
+      try {
+        setSavedAddresses(JSON.parse(storedAddresses));
+      } catch {
+        setSavedAddresses([]);
+      }
+    }
+
+    void detectLocation();
+  }, []);
+
+  const chooseSavedAddress = (address: SavedAddress) => {
+    const text = addressLabel(address);
+
+    localStorage.setItem(
+      "selected_address",
+      JSON.stringify({ ...address, text })
+    );
+
+    setLocationText(text);
+    setShowLocationSheet(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f8f7f1] pb-32">
+      {/* PREMIUM TOP */}
+      <section className="gradient-brand safe-top relative overflow-hidden px-4 pb-7 pt-3">
+        <div className="pointer-events-none absolute -right-12 -top-10 h-40 w-40 rounded-full bg-[#e5c66f]/15 blur-2xl" />
+        <div className="pointer-events-none absolute -left-10 bottom-0 h-32 w-32 rounded-full bg-white/5 blur-2xl" />
+
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowLocationSheet(true)}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e4c97b]">
+              Delivering to
+            </p>
+
+            <div className="mt-1 flex items-center gap-2">
+              <MapPin className="h-4 w-4 shrink-0 text-[#efd47e]" />
+              <p className="truncate text-sm font-semibold text-white">
+                {locationText}
+              </p>
+              <ChevronRight className="h-4 w-4 shrink-0 text-white/55" />
+            </div>
+          </button>
+
+          <button
+            onClick={() => navigate("/profile")}
+            className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-white/20 bg-white/10 p-1 shadow-lg backdrop-blur-xl active:scale-95"
+          >
+            <img
+              src="/icon-192.png"
+              alt="Profile"
+              className="h-full w-full rounded-xl object-cover"
+            />
           </button>
         </div>
 
-        {/* Search */}
         <button
-          onClick={() => navigate('/search')}
-          className="mt-4 w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-card/10 backdrop-blur-sm border border-border/20"
+          onClick={() => navigate("/search")}
+          className="relative mt-4 flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 text-left backdrop-blur-xl active:scale-[0.99]"
         >
-          <span className="text-sm" style={{ color: 'hsl(38 60% 80%)' }}>Search pickles, snacks...</span>
+          <Search className="h-5 w-5 text-[#efd47e]" />
+          <span className="text-sm text-white/70">
+            Search pickles, snacks, specials...
+          </span>
+          <Sparkles className="ml-auto h-4 w-4 text-white/40" />
         </button>
 
-        {/* Banner */}
-        <div className="mt-4 rounded-2xl overflow-hidden relative h-36">
+        <div className="relative mt-4 h-52 overflow-hidden rounded-[1.8rem] border border-white/15 shadow-2xl">
           <img
             src="https://www.ammahomepickles.in/assets/hero-pickles-BoanxIPh.jpg"
-            alt="Amma Home Pickles"
-            className="w-full h-full object-cover"
+            alt="Amma Home Foods"
+            className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/60 to-transparent flex flex-col justify-center pl-4">
-            <p className="text-xs font-medium" style={{ color: 'hsl(38 90% 70%)' }}>★ 4.9 Rated by 500+ customers</p>
-            <h2 className="text-xl font-bold mt-1" style={{ color: 'hsl(40 100% 97%)' }}>Authentic<br/>Home Pickles</h2>
-            <button
-              onClick={() => navigate('/pickles')}
-              className="mt-2 gradient-golden text-accent-foreground text-xs font-bold px-4 py-1.5 rounded-lg w-fit active:scale-95 transition-transform"
-            >
-              Shop Now
-            </button>
-          </div>
-        </div>
-      </div>
 
-      {/* Categories */}
-      <div className="px-4 mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-bold text-foreground">Categories</h2>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {categories.map(cat => (
-            <button
-              key={cat.id}
-              onClick={() => navigate(cat.path)}
-              className="bg-card rounded-2xl p-4 border border-border flex items-center gap-3 active:scale-95 transition-transform"
-            >
-              <span className="text-3xl">{cat.emoji}</span>
-              <div className="text-left">
-                <p className="font-semibold text-sm text-foreground">{cat.name}</p>
-                <p className="text-xs text-muted-foreground">{cat.count} items</p>
-              </div>
-              <ChevronRight size={16} className="text-muted-foreground ml-auto" />
-            </button>
-          ))}
-        </div>
-      </div>
+          <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/38 to-black/5" />
 
-      {/* Best Sellers */}
-      <div className="px-4 mt-6">
-        <div className="flex items-center gap-2 mb-3">
-          <Flame size={20} className="text-brand-orange" />
-          <h2 className="text-lg font-bold text-foreground">Best Sellers</h2>
-        </div>
-        <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-2">
-          {bestSellers.map(p => (
-            <div key={p.id} className="min-w-[160px]">
-              <ProductCard product={p} />
+          <div className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center p-5">
+            <div className="flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-black/20 px-3 py-1.5 text-[10px] font-semibold text-[#f2d57d] backdrop-blur-xl">
+              <Star className="h-3 w-3 fill-current" />
+              Loved by home-food lovers
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Pickles Section */}
-      <div className="px-4 mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-bold text-foreground">🥒 Pickles</h2>
-          <button onClick={() => navigate('/pickles')} className="text-xs font-semibold text-accent">View All</button>
+            <h1 className="mt-3 font-display text-[29px] font-bold leading-[1.05] text-white">
+              Homemade taste,
+              <br />
+              beautifully packed.
+            </h1>
+
+            <p className="mt-2 text-[11px] leading-5 text-white/70">
+              Authentic Telangana flavours prepared with care.
+            </p>
+
+            <button
+              onClick={() => navigate("/pickles")}
+              className="gradient-golden mt-4 w-fit rounded-xl px-4 py-2.5 text-xs font-bold text-[#24402d] shadow-lg active:scale-95"
+            >
+              Explore Pickles
+            </button>
+          </div>
         </div>
+      </section>
+
+      {/* CONTENT */}
+      <main className="-mt-1 rounded-t-[2rem] bg-[#f8f7f1] px-4 pt-6">
+        <div className="mb-3 flex items-end justify-between">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b57d26]">
+              Explore
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-bold text-[#26372d]">
+              Shop by category
+            </h2>
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
-          {pickles.slice(0, 4).map(p => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      </div>
+          {categories.map((cat) => {
+            const Icon = cat.icon;
 
-      {/* Pindi Vantalu Section */}
-      <div className="px-4 mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-bold text-foreground">🍘 Pindi Vantalu</h2>
-          <button onClick={() => navigate('/pindi-vantalu')} className="text-xs font-semibold text-accent">View All</button>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {pindiVantalu.slice(0, 4).map(p => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      </div>
+            return (
+              <button
+                key={cat.id}
+                onClick={() => navigate(cat.path)}
+                className="group rounded-[1.6rem] border border-white bg-white/85 p-4 text-left shadow-[0_12px_35px_rgba(38,72,50,0.07)] active:scale-[0.98]"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf2e8] text-[#2f6945]">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#a3aaa5]" />
+                </div>
 
-      {/* Quality badges */}
-      <div className="px-4 mt-6 mb-4">
-        <div className="bg-brand-cream rounded-2xl p-4 grid grid-cols-3 gap-2 text-center">
-          <div>
-            <p className="text-2xl">🌿</p>
-            <p className="text-xs font-semibold text-foreground mt-1">100% Natural</p>
-          </div>
-          <div>
-            <p className="text-2xl">🛡️</p>
-            <p className="text-xs font-semibold text-foreground mt-1">Hygiene Certified</p>
-          </div>
-          <div>
-            <p className="text-2xl">⭐</p>
-            <p className="text-xs font-semibold text-foreground mt-1">Premium Quality</p>
-          </div>
-        </div>
-      </div>
-      {showLocationPopup && (
-  <div className="fixed inset-0 bg-black/40 z-50 flex items-end">
-    
-    <div className="bg-card w-full rounded-t-3xl p-5 animate-slide-up">
-
-      <div className="flex items-center justify-between">
-        <h2 className="font-bold text-lg">
-          Select Delivery Location
-        </h2>
-
-        <button
-          onClick={() => setShowLocationPopup(false)}
-          className="text-xl"
-        >
-          ×
-        </button>
-      </div>
-
-      <button
-        onClick={async () => {
-          try {
-
-            const loc = await getUserLocation();
-
-            localStorage.setItem(
-              "selected_address",
-              JSON.stringify(loc)
+                <p className="mt-4 font-display text-lg font-bold text-[#2a3c31]">
+                  {cat.name}
+                </p>
+                <p className="mt-1 text-[10px] leading-4 text-[#7b857d]">
+                  {cat.subtitle}
+                </p>
+                <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-[#b57d26]">
+                  {cat.count} items
+                </p>
+              </button>
             );
+          })}
+        </div>
 
-            setLocationText(
-              `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`
-            );
+        {/* BEST SELLERS */}
+        <section className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <Flame className="h-5 w-5 text-[#d8892d]" />
+                <h2 className="font-display text-2xl font-bold text-[#26372d]">
+                  Best sellers
+                </h2>
+              </div>
+              <p className="mt-1 text-[11px] text-[#849087]">
+                Customer favourites this week
+              </p>
+            </div>
+          </div>
 
-            setShowLocationPopup(false);
+          <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 hide-scrollbar">
+            {bestSellers.map((product) => (
+              <div key={product.id} className="min-w-[174px] max-w-[174px]">
+                <ProductCard product={product} />
+              </div>
+            ))}
+          </div>
+        </section>
 
-          } catch {
-            alert("Location permission denied");
-          }
-        }}
-        className="w-full mt-4 gradient-golden text-accent-foreground font-bold py-3 rounded-xl"
-      >
-        Enable Current Location
-      </button>
+        {/* PICKLES */}
+        <section className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+                Traditional collection
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-bold text-[#26372d]">
+                Pickles
+              </h2>
+            </div>
 
-      <button
-        onClick={() => navigate("/addresses")}
-        className="w-full mt-3 bg-secondary py-3 rounded-xl font-semibold"
-      >
-        Choose Saved Address
-      </button>
+            <button
+              onClick={() => navigate("/pickles")}
+              className="rounded-full bg-[#e9f1e7] px-3 py-1.5 text-[10px] font-bold text-[#2f6945]"
+            >
+              View all
+            </button>
+          </div>
 
-    </div>
-  </div>
-)}
+          <div className="grid grid-cols-2 gap-3">
+            {pickles.slice(0, 4).map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+
+        {/* PINDI VANTALU */}
+        <section className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">
+                Homemade snacks
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-bold text-[#26372d]">
+                Pindi Vantalu
+              </h2>
+            </div>
+
+            <button
+              onClick={() => navigate("/pindi-vantalu")}
+              className="rounded-full bg-[#e9f1e7] px-3 py-1.5 text-[10px] font-bold text-[#2f6945]"
+            >
+              View all
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {pindiVantalu.slice(0, 4).map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+
+        {/* TRUST STRIP */}
+        <section className="mt-8 rounded-[1.7rem] border border-[#e2e8df] bg-[#edf4ea] p-4">
+          <div className="grid grid-cols-3 divide-x divide-[#d8e2d6]">
+            {[
+              { icon: Leaf, title: "Natural", text: "Fresh ingredients" },
+              { icon: ShieldCheck, title: "Hygienic", text: "Prepared safely" },
+              { icon: Sparkles, title: "Homemade", text: "Made with care" },
+            ].map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <div key={item.title} className="px-2 text-center">
+                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#39764d] shadow-sm">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 text-[10px] font-bold text-[#33463a]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-[8px] text-[#839087]">{item.text}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </main>
+
+      {/* LOCATION SHEET */}
       {showLocationSheet && (
-  <div className="fixed inset-0 z-50 bg-black/50 flex items-end">
-    <div className="w-full bg-background rounded-t-3xl p-4 animate-slide-up">
+        <div className="fixed inset-0 z-[90] flex items-end bg-black/35 px-3 backdrop-blur-[2px]">
+          <div className="animate-slide-up safe-bottom mb-2 w-full max-w-md rounded-[2rem] border border-white bg-[#fbfaf6] p-5 shadow-2xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b57d26]">
+                  Delivery location
+                </p>
+                <h3 className="mt-1 font-display text-2xl font-bold text-[#293a30]">
+                  Where should we deliver?
+                </h3>
+              </div>
 
-      <button
-        onClick={() => setShowLocationSheet(false)}
-        className="mx-auto mb-4 w-10 h-10 rounded-full bg-muted flex items-center justify-center"
-      >
-        ×
-      </button>
+              <button
+                type="button"
+                onClick={() => setShowLocationSheet(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eef1ec] text-[#657169]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-      <div className="bg-card rounded-2xl p-4 flex items-center justify-between mb-4">
-        <div>
-          <p className="font-bold text-sm">Device location not enabled</p>
-          <p className="text-xs text-muted-foreground">
-            Enable your device location for a better delivery experience
-          </p>
+            <button
+              type="button"
+              onClick={() => void detectLocation()}
+              disabled={locating}
+              className="mt-5 flex w-full items-center gap-3 rounded-2xl bg-[#1f5b3a] p-4 text-left text-white shadow-lg disabled:opacity-60"
+            >
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/12">
+                <LocateFixed className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">
+                  {locating ? "Detecting location..." : "Use current location"}
+                </p>
+                <p className="mt-0.5 text-[10px] text-white/60">
+                  Fastest way to set your delivery point
+                </p>
+              </div>
+            </button>
+
+            {savedAddresses.length > 0 && (
+              <div className="mt-5">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8b948e]">
+                  Saved addresses
+                </p>
+
+                <div className="max-h-44 space-y-2 overflow-y-auto">
+                  {savedAddresses.map((address, index) => (
+                    <button
+                      key={`${addressLabel(address)}-${index}`}
+                      type="button"
+                      onClick={() => chooseSavedAddress(address)}
+                      className="flex w-full items-start gap-3 rounded-2xl border border-[#e0e6de] bg-white p-3 text-left"
+                    >
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]" />
+                      <span className="text-xs leading-5 text-[#5f6c63]">
+                        {addressLabel(address)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigate("/addresses")}
+              className="mt-4 w-full rounded-2xl border border-[#dce4db] bg-white py-3 text-sm font-semibold text-[#39764d]"
+            >
+              Manage saved addresses
+            </button>
+          </div>
         </div>
-
-        <button
-          onClick={async () => {
-            try {
-              const loc = await getUserLocation();
-              setLocationText(`${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`);
-              setShowLocationSheet(false);
-            } catch {
-              alert("Location permission denied");
-            }
-          }}
-          className="bg-red-500 text-white px-4 py-2 rounded-xl text-sm font-bold"
-        >
-          Enable
-        </button>
-      </div>
-
-      <div className="flex items-center justify-between mb-3">
-        <p className="font-bold text-sm">Select a saved address</p>
-        <button
-          onClick={() => navigate("/addresses")}
-          className="text-xs text-red-500 font-semibold"
-        >
-          See all
-        </button>
-      </div>
-
-      {savedAddresses.length > 0 ? (
-        savedAddresses.slice(0, 2).map((a, index) => (
-          <button
-            key={index}
-            onClick={() => {
-              setLocationText(`${a.house}, ${a.street}`);
-              setShowLocationSheet(false);
-            }}
-            className="w-full bg-card rounded-xl p-4 mb-3 text-left"
-          >
-            <p className="font-semibold text-sm">
-              {a.is_default ? "Home" : "Saved Address"}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              {a.house}, {a.street}, {a.city}
-            </p>
-          </button>
-        ))
-      ) : (
-        <p className="text-xs text-muted-foreground mb-3">
-          No saved addresses yet
-        </p>
       )}
-
-      <button
-        onClick={() => navigate("/addresses")}
-        className="w-full bg-card rounded-xl p-4 text-left text-muted-foreground text-sm"
-      >
-        🔍 Search location manually
-      </button>
-    </div>
-  </div>
-)}
 
       <BottomNav />
     </div>
