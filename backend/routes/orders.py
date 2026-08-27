@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+﻿from fastapi import APIRouter, Depends, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
 from datetime import datetime, timezone
 from bson import ObjectId
@@ -11,7 +11,10 @@ from utils.sms_service import send_order_sms
 from utils.invoice_generator import create_order_pdfs
 from utils.email_service import send_order_email_with_pdfs
 from utils.admin_order_alert import send_admin_order_alert
-from utils.shiprocket_service import create_shiprocket_order
+from utils.shiprocket_service import (
+    create_shiprocket_order,
+    assign_shiprocket_awb,
+)
 from config import settings
 
 
@@ -206,15 +209,107 @@ async def place_order(
                 )
 
                 if shiprocket:
+                    shiprocket_order_id = (
+                        shiprocket.get("order_id")
+                        or shiprocket.get("id")
+                    )
+
+                    shipment_id = (
+                        shiprocket.get("shipment_id")
+                        or shiprocket.get("shipmentId")
+                    )
+
+                    awb_code = (
+                        shiprocket.get("awb_code")
+                        or shiprocket.get("awb")
+                        or ""
+                    )
+
+                    courier_name = (
+                        shiprocket.get("courier_name")
+                        or shiprocket.get("courier")
+                        or ""
+                    )
+
+                    awb_response = None
+
+                    # Create/assign AWB after Shiprocket shipment creation.
+                    if shipment_id and not awb_code:
+                        try:
+                            awb_response = assign_shiprocket_awb(
+                                shipment_id
+                            )
+
+                            if (
+                                isinstance(awb_response, dict)
+                                and awb_response.get("success") is not False
+                            ):
+                                awb_data = (
+                                    awb_response.get("response")
+                                    if isinstance(
+                                        awb_response.get("response"),
+                                        dict,
+                                    )
+                                    else awb_response
+                                )
+
+                                awb_code = (
+                                    awb_data.get("awb_code")
+                                    or awb_data.get("awb")
+                                    or awb_code
+                                )
+
+                                courier_name = (
+                                    awb_data.get("courier_name")
+                                    or awb_data.get("courier")
+                                    or courier_name
+                                )
+
+                        except Exception as awb_error:
+                            print(
+                                "SHIPROCKET AWB ASSIGN ERROR:",
+                                awb_error,
+                            )
+
+                    update_fields = {
+                        "shiprocket_response": shiprocket,
+                        "delivery_provider": "shiprocket",
+                    }
+
+                    if awb_response is not None:
+                        update_fields["shiprocket_awb_response"] = (
+                            awb_response
+                        )
+
+                    if shiprocket_order_id:
+                        update_fields["shiprocket_order_id"] = (
+                            shiprocket_order_id
+                        )
+
+                    if shipment_id:
+                        update_fields["shipment_id"] = shipment_id
+
+                    if awb_code:
+                        update_fields["awb_code"] = str(awb_code)
+
+                    if courier_name:
+                        update_fields["courier_name"] = courier_name
+
                     await db.orders.update_one(
                         {
                             "_id": order_id,
                         },
                         {
-                            "$set": {
-                                "shiprocket_response":
-                                    shiprocket
-                            }
+                            "$set": update_fields
+                        },
+                    )
+
+                    print(
+                        "SHIPROCKET COD SAVED:",
+                        {
+                            "order_id": shiprocket_order_id,
+                            "shipment_id": shipment_id,
+                            "awb_code": awb_code,
                         },
                     )
 
@@ -622,16 +717,107 @@ async def verify_payment(
                 )
 
                 if shiprocket:
+                    shiprocket_order_id = (
+                        shiprocket.get("order_id")
+                        or shiprocket.get("id")
+                    )
+
+                    shipment_id = (
+                        shiprocket.get("shipment_id")
+                        or shiprocket.get("shipmentId")
+                    )
+
+                    awb_code = (
+                        shiprocket.get("awb_code")
+                        or shiprocket.get("awb")
+                        or ""
+                    )
+
+                    courier_name = (
+                        shiprocket.get("courier_name")
+                        or shiprocket.get("courier")
+                        or ""
+                    )
+
+                    awb_response = None
+
+                    # Create/assign AWB after Shiprocket shipment creation.
+                    if shipment_id and not awb_code:
+                        try:
+                            awb_response = assign_shiprocket_awb(
+                                shipment_id
+                            )
+
+                            if (
+                                isinstance(awb_response, dict)
+                                and awb_response.get("success") is not False
+                            ):
+                                awb_data = (
+                                    awb_response.get("response")
+                                    if isinstance(
+                                        awb_response.get("response"),
+                                        dict,
+                                    )
+                                    else awb_response
+                                )
+
+                                awb_code = (
+                                    awb_data.get("awb_code")
+                                    or awb_data.get("awb")
+                                    or awb_code
+                                )
+
+                                courier_name = (
+                                    awb_data.get("courier_name")
+                                    or awb_data.get("courier")
+                                    or courier_name
+                                )
+
+                        except Exception as awb_error:
+                            print(
+                                "SHIPROCKET AWB ASSIGN ERROR:",
+                                awb_error,
+                            )
+
+                    update_fields = {
+                        "shiprocket_response": shiprocket,
+                        "delivery_provider": "shiprocket",
+                    }
+
+                    if awb_response is not None:
+                        update_fields["shiprocket_awb_response"] = (
+                            awb_response
+                        )
+
+                    if shiprocket_order_id:
+                        update_fields["shiprocket_order_id"] = (
+                            shiprocket_order_id
+                        )
+
+                    if shipment_id:
+                        update_fields["shipment_id"] = shipment_id
+
+                    if awb_code:
+                        update_fields["awb_code"] = str(awb_code)
+
+                    if courier_name:
+                        update_fields["courier_name"] = courier_name
+
                     await db.orders.update_one(
                         {
-                            "_id":
-                                order_object_id,
+                            "_id": order_object_id,
                         },
                         {
-                            "$set": {
-                                "shiprocket_response":
-                                    shiprocket
-                            }
+                            "$set": update_fields
+                        },
+                    )
+
+                    print(
+                        "SHIPROCKET PREPAID SAVED:",
+                        {
+                            "order_id": shiprocket_order_id,
+                            "shipment_id": shipment_id,
+                            "awb_code": awb_code,
                         },
                     )
 
@@ -798,3 +984,5 @@ async def verify_payment(
     return {
         "verified": verified,
     }
+
+

@@ -107,3 +107,72 @@ def create_shiprocket_order(order):
     print("SHIPROCKET:", res.text)
 
     return res.json()
+def assign_shiprocket_awb(shipment_id):
+    token = get_shiprocket_token()
+
+    if not token:
+        return None
+
+    if not shipment_id:
+        return None
+
+    url = (
+        "https://apiv2.shiprocket.in/"
+        "v1/external/courier/assign/awb"
+    )
+
+    payload = {
+        "shipment_id": int(shipment_id)
+    }
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+    try:
+        response = requests.post(
+            url,
+            json=payload,
+            headers=headers,
+            timeout=30,
+        )
+
+        print(
+            "SHIPROCKET AWB STATUS:",
+            response.status_code,
+        )
+
+        print(
+            "SHIPROCKET AWB RESPONSE:",
+            response.text,
+        )
+
+        if response.status_code not in (
+            200,
+            201,
+            202,
+        ):
+            return {
+                "success": False,
+                "status_code": response.status_code,
+                "response": response.text,
+            }
+
+        return (
+            response.json()
+            if response.text
+            else {}
+        )
+
+    except Exception as error:
+        print(
+            "SHIPROCKET AWB ERROR:",
+            error,
+        )
+
+        return {
+            "success": False,
+            "error": str(error),
+        }

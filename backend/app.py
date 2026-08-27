@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routes import (
     auth,
@@ -8,7 +8,7 @@ from routes import (
     admin,
     contact,
     addresses,
-    shipday_webhook
+    # shipday_webhook
 )
 from config import settings
 from pymongo import MongoClient
@@ -40,9 +40,9 @@ async def rate_limit_handler(request, exc):
     )
 try:
     client.server_info()  # uses already created client
-    print("✅ MongoDB Connected Successfully")
+    print("MongoDB Connected Successfully")
 except Exception as e:
-    print("❌ MongoDB Connection Failed:", e)
+    print("MongoDB Connection Failed:", e)
     
 app.add_middleware(
     CORSMiddleware,
@@ -80,7 +80,7 @@ app.include_router(admin.router)
 app.include_router(contact.router)
 app.include_router(addresses.router)
 app.include_router(shiprocket_webhook.router)
-app.include_router(shipday_webhook.router)
+# app.include_router(shipday_webhook.router)  # Shipday disabled
 @app.get("/")
 async def root():
     return {"name": "Amma Home Pickles API", "status": "ok", "env": settings.ENV}
@@ -92,3 +92,5 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+
+
