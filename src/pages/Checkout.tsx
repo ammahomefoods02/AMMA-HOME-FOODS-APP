@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -115,90 +115,26 @@ export default function Checkout() {
 
   const apiUrl =
     import.meta.env.VITE_API_URL || "";
-
-      /*
-   * Premium order-success sound
+  /*
+   * Order success sound
    *
-   * Runs only when COD succeeds or Razorpay payment
-   * has been successfully verified and the checkout
-   * changes to the success screen.
+   * Plays the same order-success.mp3 used by the website
+   * when COD succeeds or Razorpay payment is verified.
    */
   useEffect(() => {
     if (step !== "success") {
       return;
     }
 
-    let audioContext: AudioContext | null = null;
+    const audio = new Audio("/sounds/order-success.mp3");
 
-    const playSuccessSound = () => {
+    audio.volume = 1;
+    audio.preload = "auto";
+
+    const playSuccessSound = async () => {
       try {
-        const AudioContextClass =
-          window.AudioContext ||
-          (
-            window as typeof window & {
-              webkitAudioContext?: typeof AudioContext;
-            }
-          ).webkitAudioContext;
-
-        if (!AudioContextClass) {
-          return;
-        }
-
-        audioContext = new AudioContextClass();
-
-        const now = audioContext.currentTime;
-
-        const playTone = (
-          frequency: number,
-          start: number,
-          duration: number,
-          volume: number
-        ) => {
-          if (!audioContext) {
-            return;
-          }
-
-          const oscillator =
-            audioContext.createOscillator();
-
-          const gain =
-            audioContext.createGain();
-
-          oscillator.type = "sine";
-
-          oscillator.frequency.setValueAtTime(
-            frequency,
-            now + start
-          );
-
-          gain.gain.setValueAtTime(
-            0.0001,
-            now + start
-          );
-
-          gain.gain.exponentialRampToValueAtTime(
-            volume,
-            now + start + 0.015
-          );
-
-          gain.gain.exponentialRampToValueAtTime(
-            0.0001,
-            now + start + duration
-          );
-
-          oscillator.connect(gain);
-          gain.connect(audioContext.destination);
-
-          oscillator.start(now + start);
-          oscillator.stop(
-            now + start + duration
-          );
-        };
-
-        // Premium ascending confirmation chime
-        playTone(523.25, 0, 0.18, 0.13);
-        playTone(659.25, 0.11, 0.2, 0.12);
-        playTone(783.99, 0.23, 0.32, 0.1);
+        audio.currentTime = 0;
+        await audio.play();
       } catch (error) {
         console.warn(
           "Unable to play order success sound:",
@@ -207,12 +143,11 @@ export default function Checkout() {
       }
     };
 
-    playSuccessSound();
+    void playSuccessSound();
 
     return () => {
-      if (audioContext) {
-        void audioContext.close();
-      }
+      audio.pause();
+      audio.currentTime = 0;
     };
   }, [step]);
 
@@ -1348,12 +1283,12 @@ export default function Checkout() {
                           {item.product.name}
                         </p>
                         <p className="mt-0.5 text-[9px] text-[#8a938d]">
-                          {item.variant.weight} × {item.quantity}
+                          {item.variant.weight} Ã— {item.quantity}
                         </p>
                       </div>
 
                       <p className="text-xs font-bold text-[#235c3a]">
-                        ₹{item.variant.price * item.quantity}
+                        â‚¹{item.variant.price * item.quantity}
                       </p>
                     </div>
                   ))}
@@ -1365,7 +1300,7 @@ export default function Checkout() {
                       Total
                     </span>
                     <span className="text-xl font-bold text-[#235c3a]">
-                      ₹{totalPrice}
+                      â‚¹{totalPrice}
                     </span>
                   </div>
                 </div>
@@ -1388,12 +1323,12 @@ export default function Checkout() {
                 ) : paymentMethod === "cod" ? (
                   <>
                     <Truck className="h-4 w-4" />
-                    Place Order • ₹{totalPrice}
+                    Place Order â€¢ â‚¹{totalPrice}
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4" />
-                    Pay Securely • ₹{totalPrice}
+                    Pay Securely â€¢ â‚¹{totalPrice}
                   </>
                 )}
               </motion.button>
@@ -1413,3 +1348,4 @@ export default function Checkout() {
     </div>
   );
 }
+
