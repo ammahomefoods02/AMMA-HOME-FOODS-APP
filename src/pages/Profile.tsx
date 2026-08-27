@@ -86,10 +86,10 @@ export default function Profile() {
    * Backend authorization must still protect all admin APIs.
    */
   const isAllowedAdmin =
-    String(user.email || "")
-      .trim()
-      .toLowerCase() ===
-    "silvansanni@gmail.com";
+  String(user.email || "")
+    .trim()
+    .toLowerCase() ===
+  "ammahomefoods02@gmail.com";
 
   const menuItems = [
     {
