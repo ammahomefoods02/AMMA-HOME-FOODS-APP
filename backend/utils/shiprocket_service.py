@@ -176,3 +176,71 @@ def assign_shiprocket_awb(shipment_id):
             "success": False,
             "error": str(error),
         }
+
+def track_shiprocket_awb(awb_code):
+    token = get_shiprocket_token()
+
+    if not token:
+        return {
+            "success": False,
+            "error": "Shiprocket authentication failed",
+        }
+
+    awb_code = str(awb_code or "").strip()
+
+    if not awb_code:
+        return {
+            "success": False,
+            "error": "AWB number is required",
+        }
+
+    url = (
+        "https://apiv2.shiprocket.in/"
+        f"v1/external/courier/track/awb/{awb_code}"
+    )
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+    }
+
+    try:
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=30,
+        )
+
+        print(
+            "SHIPROCKET TRACK STATUS:",
+            response.status_code,
+        )
+
+        if response.status_code != 200:
+            return {
+                "success": False,
+                "status_code": response.status_code,
+                "response": response.text,
+            }
+
+        data = (
+            response.json()
+            if response.text
+            else {}
+        )
+
+        return {
+            "success": True,
+            "data": data,
+        }
+
+    except Exception as error:
+        print(
+            "SHIPROCKET TRACK ERROR:",
+            error,
+        )
+
+        return {
+            "success": False,
+            "error": str(error),
+        }

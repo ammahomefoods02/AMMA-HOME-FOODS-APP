@@ -1,3 +1,4 @@
+﻿import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -211,7 +212,7 @@ const categories = [
             className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-white/20 bg-white/10 p-1 shadow-lg backdrop-blur-xl active:scale-95"
           >
             <img
-              src="/icon-192.png"
+              src={logo}
               alt="Profile"
               className="h-full w-full rounded-xl object-cover"
             />
@@ -494,3 +495,4 @@ const categories = [
     </div>
   );
 }
+

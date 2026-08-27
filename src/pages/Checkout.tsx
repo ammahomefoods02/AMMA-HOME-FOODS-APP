@@ -87,6 +87,17 @@ export default function Checkout() {
 
   const [orderResult, setOrderResult] = useState<{
     id: string;
+    customerName: string;
+    phone: string;
+    address: string;
+    paymentMethod: "cod" | "razorpay";
+    totalAmount: number;
+    items: Array<{
+      name: string;
+      weight: string;
+      price: number;
+      quantity: number;
+    }>;
   } | null>(null);
 
   const [deliveryLat, setDeliveryLat] =
@@ -619,6 +630,35 @@ export default function Checkout() {
                       data.order_id ||
                       data.id ||
                       "ORDER",
+
+                    customerName:
+                      user.name,
+
+                    phone:
+                      user.phone || "",
+
+                    address:
+                      fullAddress,
+
+                    paymentMethod:
+                      paymentMethod,
+
+                    totalAmount:
+                      totalPrice,
+
+                    items:
+                      items.map(
+                        (item) => ({
+                          name:
+                            item.product.name,
+                          weight:
+                            item.variant.weight,
+                          price:
+                            item.variant.price,
+                          quantity:
+                            item.quantity,
+                        })
+                      ),
                   });
 
                   setStep(
@@ -695,12 +735,41 @@ export default function Checkout() {
       clearCart();
 
       setOrderResult({
-        id:
-          data.order_number ||
-          data.order_id ||
-          data.id ||
-          "ORDER",
-      });
+                    id:
+                      data.order_number ||
+                      data.order_id ||
+                      data.id ||
+                      "ORDER",
+
+                    customerName:
+                      user.name,
+
+                    phone:
+                      user.phone || "",
+
+                    address:
+                      fullAddress,
+
+                    paymentMethod:
+                      paymentMethod,
+
+                    totalAmount:
+                      totalPrice,
+
+                    items:
+                      items.map(
+                        (item) => ({
+                          name:
+                            item.product.name,
+                          weight:
+                            item.variant.weight,
+                          price:
+                            item.variant.price,
+                          quantity:
+                            item.quantity,
+                        })
+                      ),
+                  });
 
       setStep("success");
 
@@ -773,6 +842,95 @@ export default function Checkout() {
             has been placed successfully.
           </p>
 
+          {orderResult && (
+            <div className="mt-5 rounded-[1.5rem] border border-[#e0e7df] bg-white p-4 text-left shadow-sm">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#9a7a42]">
+                    Order details
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-[#293a30]">
+                    {orderResult.id}
+                  </p>
+                </div>
+
+                <span className="rounded-full bg-[#edf4ec] px-3 py-1.5 text-[9px] font-bold uppercase text-[#39764d]">
+                  {orderResult.paymentMethod === "cod"
+                    ? "Cash on Delivery"
+                    : "Paid Online"}
+                </span>
+              </div>
+
+              <div className="mt-4 border-t border-[#edf0eb] pt-4">
+                <p className="text-[9px] uppercase tracking-wider text-[#8a938d]">
+                  Deliver to
+                </p>
+
+                <p className="mt-1 text-sm font-semibold text-[#31453a]">
+                  {orderResult.customerName}
+                </p>
+
+                <p className="mt-1 text-[11px] text-[#707c74]">
+                  {orderResult.phone}
+                </p>
+
+                <p className="mt-2 text-[11px] leading-5 text-[#707c74]">
+                  {orderResult.address}
+                </p>
+              </div>
+
+              <div className="mt-4 border-t border-[#edf0eb] pt-4">
+                <p className="text-[9px] uppercase tracking-wider text-[#8a938d]">
+                  Items ordered
+                </p>
+
+                <div className="mt-3 space-y-3">
+                  {orderResult.items.map(
+                    (item, index) => (
+                      <div
+                        key={`${item.name}-${index}`}
+                        className="flex items-start justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-[#31453a]">
+                            {item.name}
+                          </p>
+
+                          <p className="mt-1 text-[10px] text-[#879088]">
+                            {item.weight} × {item.quantity}
+                          </p>
+                        </div>
+
+                        <p className="text-xs font-bold text-[#31453a]">
+                          ₹
+                          {(
+                            item.price *
+                            item.quantity
+                          ).toLocaleString(
+                            "en-IN"
+                          )}
+                        </p>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-[#edf0eb] pt-4">
+                <p className="text-xs font-semibold text-[#6f7b73]">
+                  Order total
+                </p>
+
+                <p className="text-lg font-bold text-[#1f5b3a]">
+                  ₹
+                  {orderResult.totalAmount.toLocaleString(
+                    "en-IN"
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
           <div className="mt-5 rounded-2xl border border-[#dfe7de] bg-[#f6f8f3] p-4 text-left">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#39764d] shadow-sm">
@@ -1348,4 +1506,7 @@ export default function Checkout() {
     </div>
   );
 }
+
+
+
 

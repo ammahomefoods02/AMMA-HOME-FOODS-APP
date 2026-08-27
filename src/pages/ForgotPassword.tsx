@@ -1,3 +1,4 @@
+﻿import logo from "@/assets/logo.jpg";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -159,7 +160,7 @@ export default function ForgotPassword() {
             <motion.img
               animate={{ y: [0, -4, 0] }}
               transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-              src="/icon-192.png"
+              src={logo}
               alt="Amma Home Foods"
               className="mx-auto h-18 w-18 h-[72px] rounded-[1.4rem] object-cover shadow-lg"
             />
@@ -336,3 +337,4 @@ export default function ForgotPassword() {
     </div>
   );
 }
+

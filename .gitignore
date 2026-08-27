@@ -29,3 +29,16 @@ __pycache__/
 # Python cache
 __pycache__/
 *.pyc
+
+# Python
+__pycache__/
+*.pyc
+
+# Environment secrets
+.env
+backend/.env
+
+# Local backups
+*.backup
+*.backup2
+*.before-*

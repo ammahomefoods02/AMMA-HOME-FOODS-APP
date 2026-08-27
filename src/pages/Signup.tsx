@@ -1,3 +1,4 @@
+﻿import logo from "@/assets/logo.jpg";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -121,7 +122,7 @@ export default function Signup() {
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
-              src="/icon-192.png"
+              src={logo}
               alt="Amma Home Foods"
               className="mx-auto h-20 w-20 rounded-[1.5rem] border border-white/15 object-cover shadow-xl"
             />
@@ -266,3 +267,4 @@ export default function Signup() {
     </div>
   );
 }
+

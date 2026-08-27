@@ -1,3 +1,4 @@
+﻿import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
@@ -88,7 +89,7 @@ export default function SplashScreen({
             className="rounded-[2rem]"
           >
             <img
-              src="/icon-192.png"
+              src={logo}
               alt="Amma Home Foods"
               className="h-28 w-28 rounded-[2rem] border border-white/20 object-cover shadow-2xl"
               width={112}
@@ -101,7 +102,7 @@ export default function SplashScreen({
             transition={{ duration: 2, repeat: Infinity }}
             className="absolute -right-3 -top-3 text-xl"
           >
-            ✨
+            âœ¨
           </motion.div>
         </motion.div>
 
@@ -113,7 +114,7 @@ export default function SplashScreen({
           className="mt-7"
         >
           <p className="text-[10px] font-semibold uppercase tracking-[0.36em] text-[#e1c26f]">
-            Pure • Fresh • Homemade
+            Pure â€¢ Fresh â€¢ Homemade
           </p>
 
           <h1 className="mt-3 font-display text-[34px] font-bold tracking-[0.04em] text-white">
@@ -161,9 +162,10 @@ export default function SplashScreen({
         className="safe-bottom absolute bottom-6 left-0 right-0 z-10 text-center"
       >
         <p className="text-[8px] uppercase tracking-[0.24em] text-white/35">
-          Authentic Taste • Pure Love
+          Authentic Taste â€¢ Pure Love
         </p>
       </motion.div>
     </div>
   );
 }
+

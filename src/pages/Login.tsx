@@ -1,3 +1,4 @@
+﻿import logo from "@/assets/logo.jpg";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -132,7 +133,7 @@ export default function Login() {
             <motion.img
               animate={{ y: [0, -4, 0] }}
               transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
-              src="/icon-192.png"
+              src={logo}
               alt="Amma Home Foods"
               className="mx-auto h-20 w-20 rounded-[1.5rem] border border-white/15 object-cover shadow-xl"
             />
@@ -255,3 +256,4 @@ export default function Login() {
     </div>
   );
 }
+
