@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -51,13 +51,37 @@ interface RazorpayOptions {
   name: string;
   description: string;
   order_id: string;
+
   handler: (response: RazorpayResponse) => Promise<void>;
+
   prefill: {
     name: string;
     contact: string;
   };
+
   theme: {
     color: string;
+  };
+
+  config?: {
+    display?: {
+      blocks?: Record<
+        string,
+        {
+          name: string;
+          instruments: Array<{
+            method: string;
+            [key: string]: unknown;
+          }>;
+        }
+      >;
+
+      sequence?: string[];
+
+      preferences?: {
+        show_default_blocks?: boolean;
+      };
+    };
   };
 }
 
@@ -565,7 +589,7 @@ export default function Checkout() {
             config: {
               display: {
                 blocks: {
-                  payment_methods: {
+                  banks: {
                     name: "Pay using",
                     instruments: [
                       { method: "upi" },
@@ -575,7 +599,7 @@ export default function Checkout() {
                     ]
                   }
                 },
-                sequence: ["block.payment_methods"],
+                sequence: ["block.banks"],
                 preferences: {
                   show_default_blocks: false
                 }
@@ -917,12 +941,12 @@ export default function Checkout() {
                           </p>
 
                           <p className="mt-1 text-[10px] text-[#879088]">
-                            {item.weight} × {item.quantity}
+                            {item.weight} Ã— {item.quantity}
                           </p>
                         </div>
 
                         <p className="text-xs font-bold text-[#31453a]">
-                          ₹
+                          â‚¹
                           {(
                             item.price *
                             item.quantity
@@ -942,7 +966,7 @@ export default function Checkout() {
                 </p>
 
                 <p className="text-lg font-bold text-[#1f5b3a]">
-                  ₹
+                  â‚¹
                   {orderResult.totalAmount.toLocaleString(
                     "en-IN"
                   )}
@@ -1460,12 +1484,12 @@ export default function Checkout() {
                           {item.product.name}
                         </p>
                         <p className="mt-0.5 text-[9px] text-[#8a938d]">
-                          {item.variant.weight} Ã— {item.quantity}
+                          {item.variant.weight} Ãƒâ€” {item.quantity}
                         </p>
                       </div>
 
                       <p className="text-xs font-bold text-[#235c3a]">
-                        â‚¹{item.variant.price * item.quantity}
+                        Ã¢â€šÂ¹{item.variant.price * item.quantity}
                       </p>
                     </div>
                   ))}
@@ -1477,7 +1501,7 @@ export default function Checkout() {
                       Total
                     </span>
                     <span className="text-xl font-bold text-[#235c3a]">
-                      â‚¹{totalPrice}
+                      Ã¢â€šÂ¹{totalPrice}
                     </span>
                   </div>
                 </div>
@@ -1500,12 +1524,12 @@ export default function Checkout() {
                 ) : paymentMethod === "cod" ? (
                   <>
                     <Truck className="h-4 w-4" />
-                    Place Order â€¢ â‚¹{totalPrice}
+                    Place Order Ã¢â‚¬Â¢ Ã¢â€šÂ¹{totalPrice}
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4" />
-                    Pay Securely â€¢ â‚¹{totalPrice}
+                    Pay Securely Ã¢â‚¬Â¢ Ã¢â€šÂ¹{totalPrice}
                   </>
                 )}
               </motion.button>

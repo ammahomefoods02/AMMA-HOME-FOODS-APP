@@ -135,9 +135,9 @@ const emptyProductForm: ProductForm = {
   category: "pickles",
   tagsText: "",
   variants: [
-    { weight: "1kg", price: 0 },
-    { weight: "500g", price: 0 },
-    { weight: "250g", price: 0 },
+    { weight: "1kg", price: "" },
+    { weight: "500g", price: "" },
+    { weight: "250g", price: "" },
   ],
   isVeg: true,
   rating: 4.5,
@@ -214,9 +214,9 @@ function productToForm(product: AdminProduct): ProductForm {
       product.variants.length > 0
         ? product.variants.map((variant) => ({ ...variant }))
         : [
-            { weight: "1kg", price: 0 },
-            { weight: "500g", price: 0 },
-            { weight: "250g", price: 0 },
+            { weight: "1kg", price: "" },
+            { weight: "500g", price: "" },
+            { weight: "250g", price: "" },
           ],
     isVeg: product.isVeg,
     rating: product.rating,
@@ -476,7 +476,7 @@ export default function Admin() {
 
         return {
           ...variant,
-          [field]: field === "price" ? Number(value || 0) : value,
+          [field]: field === "price" ? value : value,
         };
       });
 
@@ -1268,9 +1268,10 @@ export default function Admin() {
 
                                 <input
                                   type="number"
-                                  min={0}
+                                  min={1}
                                   className={inputClass}
                                   value={variant.price}
+                                  onFocus={(event) => event.currentTarget.select()}
                                   placeholder="Price"
                                   onChange={(event) =>
                                     updateVariant(
@@ -1656,3 +1657,9 @@ export default function Admin() {
     </div>
   );
 }
+
+
+
+
+
+

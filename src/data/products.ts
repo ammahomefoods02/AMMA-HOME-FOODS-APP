@@ -44,7 +44,7 @@ export const pickles: Product[] = [
     category: 'pickles',
     tags: ['Lunch', 'Snack'],
     variants: [
-      { weight: '1kg', price: 1600 },
+      { weight: '1kg', price: 1 },
       { weight: '500g', price: 800 },
       { weight: '250g', price: 400 },
     ],
@@ -470,4 +470,5 @@ export const allProducts: Product[] = [...pickles, ...pindiVantalu];
 export function getProductById(id: string): Product | undefined {
   return allProducts.find(p => p.id === id);
 }
+
 
