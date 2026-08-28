@@ -37,7 +37,7 @@ class Product(BaseModel):
 
     tags: List[str] = []
 
-    variants: List[PriceTier]
+    variants: List[ProductVariant]
 
     isVeg: bool = True
     rating: float = 5.0
@@ -77,3 +77,4 @@ class RazorpayVerify(BaseModel):
     razorpay_order_id: str
     razorpay_payment_id: str
     razorpay_signature: str
+
