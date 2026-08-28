@@ -1,4 +1,4 @@
-export interface ProductVariant {
+﻿export interface ProductVariant {
   weight: string;
   price: number;
 }
@@ -27,7 +27,7 @@ export const pickles: Product[] = [
     category: 'pickles',
     tags: ['Breakfast', 'Lunch', 'Snack'],
     variants: [
-      { weight: '1kg', price: 850 },
+      { weight: '1kg', price: 1 },
       { weight: '500g', price: 425 },
       { weight: '250g', price: 213 },
     ],
@@ -470,3 +470,4 @@ export const allProducts: Product[] = [...pickles, ...pindiVantalu];
 export function getProductById(id: string): Product | undefined {
   return allProducts.find(p => p.id === id);
 }
+
