@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -562,6 +562,25 @@ export default function Checkout() {
             order_id:
               data.razorpay_order_id,
 
+            config: {
+              display: {
+                blocks: {
+                  payment_methods: {
+                    name: "Pay using",
+                    instruments: [
+                      { method: "upi" },
+                      { method: "card" },
+                      { method: "netbanking" },
+                      { method: "wallet" }
+                    ]
+                  }
+                },
+                sequence: ["block.payment_methods"],
+                preferences: {
+                  show_default_blocks: false
+                }
+              }
+            },
             handler:
               async (
                 razorpayResponse
