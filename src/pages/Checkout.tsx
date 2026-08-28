@@ -585,25 +585,12 @@ export default function Checkout() {
 
             order_id:
               data.razorpay_order_id,
-
             config: {
               display: {
-                blocks: {
-                  banks: {
-                    name: "Pay using",
-                    instruments: [
-                      { method: "upi" },
-                      { method: "card" },
-                      { method: "netbanking" },
-                      { method: "wallet" }
-                    ]
-                  }
-                },
-                sequence: ["block.banks"],
                 preferences: {
-                  show_default_blocks: false
-                }
-              }
+                  show_default_blocks: true,
+                },
+              },
             },
             handler:
               async (
@@ -1549,6 +1536,7 @@ export default function Checkout() {
     </div>
   );
 }
+
 
 
 
