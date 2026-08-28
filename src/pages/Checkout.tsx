@@ -941,7 +941,7 @@ export default function Checkout() {
                           </p>
 
                           <p className="mt-1 text-[10px] text-[#879088]">
-                            {item.weight} Ã— {item.quantity}
+                            {item.weight} × {item.quantity}
                           </p>
                         </div>
 
@@ -1484,12 +1484,12 @@ export default function Checkout() {
                           {item.product.name}
                         </p>
                         <p className="mt-0.5 text-[9px] text-[#8a938d]">
-                          {item.variant.weight} Ãƒâ€” {item.quantity}
+                          {item.variant.weight} × {item.quantity}
                         </p>
                       </div>
 
                       <p className="text-xs font-bold text-[#235c3a]">
-                        Ã¢â€šÂ¹{item.variant.price * item.quantity}
+                        ₹{item.variant.price * item.quantity}
                       </p>
                     </div>
                   ))}
@@ -1501,7 +1501,7 @@ export default function Checkout() {
                       Total
                     </span>
                     <span className="text-xl font-bold text-[#235c3a]">
-                      Ã¢â€šÂ¹{totalPrice}
+                      ₹{totalPrice}
                     </span>
                   </div>
                 </div>
@@ -1524,12 +1524,12 @@ export default function Checkout() {
                 ) : paymentMethod === "cod" ? (
                   <>
                     <Truck className="h-4 w-4" />
-                    Place Order Ã¢â‚¬Â¢ Ã¢â€šÂ¹{totalPrice}
+                    Place Order • ₹{totalPrice}
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4" />
-                    Pay Securely Ã¢â‚¬Â¢ Ã¢â€šÂ¹{totalPrice}
+                    Pay Securely • ₹{totalPrice}
                   </>
                 )}
               </motion.button>
