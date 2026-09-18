@@ -137,25 +137,22 @@ export default function Login() {
 
           setGoogleReady(true);
 
-          const params =
-            new URLSearchParams(
-              window.location.search
-            );
-
           const hasGoogleCallback =
-            params.has("code") ||
-            params.has("error");
+  window.location.hash.includes("state=") ||
+  window.location.hash.includes("code=") ||
+  window.location.search.includes("code=") ||
+  window.location.search.includes("error=");
 
-          if (hasGoogleCallback) {
-            const result =
-              await GoogleSignIn.handleRedirectCallback();
+if (hasGoogleCallback) {
+  const result =
+    await GoogleSignIn.handleRedirectCallback();
 
-            if (result?.idToken) {
-              await completeGoogleLogin(
-                result.idToken
-              );
-            }
-          }
+  if (result?.idToken) {
+    await completeGoogleLogin(
+      result.idToken
+    );
+  }
+}
         } else {
           await GoogleSignIn.initialize({
             clientId: GOOGLE_CLIENT_ID,
