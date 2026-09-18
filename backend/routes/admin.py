@@ -58,34 +58,24 @@ def normalize_order(o: dict):
 
 @router.get("/stats")
 async def stats(admin: dict = Depends(get_admin_user)):
-    orders = await db.orders.count_documents({})
-    users = await db.users.count_documents({})
-    products = await db.products.count_documents({})
-    paid_pipeline = [
-        {"$match": {"$or": [{"payment_status": "paid"}, {"payment_status": "Paid"}]}},
-        {"$group": {"_id": None, "total": {"$sum": {"$convert": {"input": {"$ifNull": ["$total_amount", "$total"]}, "to": "double", "onError": 0, "onNull": 0}}}}}
-    ]
-    revenue_doc = await db.orders.aggregate(paid_pipeline).to_list(length=1)
-    revenue = float(revenue_doc[0]["total"]) if revenue_doc else 0
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    today_count = 0
-    async for o in db.orders.find({}):
-        dt = o.get("created_at") or o.get("createdAt") or o.get("date")
-        if dt and str(dt).startswith(today):
-            today_count += 1
+    """Website-compatible Admin dashboard metrics from the shared MongoDB."""
+    total_orders = await db.orders.count_documents({})
+    total_users = await db.users.count_documents({"role": "customer"})
+    if total_users == 0:
+        total_users = await db.users.count_documents({})
+    total_products = await db.products.count_documents({})
+    revenue_rows = await db.orders.aggregate([{"$match": {"$or": [{"payment_status": {"$in": ["paid", "Paid"]}}, {"payment_method": "cod", "status": "delivered"}]}}, {"$group": {"_id": None, "total": {"$sum": {"$convert": {"input": {"$ifNull": ["$total", "$total_amount"]}, "to": "double", "onError": 0, "onNull": 0}}}}}]).to_list(length=1)
+    total_revenue = float(revenue_rows[0]["total"]) if revenue_rows else 0.0
+    cod_rows = await db.orders.aggregate([{"$match": {"payment_method": "cod", "payment_status": {"$ne": "paid"}}}, {"$group": {"_id": None, "total": {"$sum": {"$convert": {"input": {"$ifNull": ["$total", "$total_amount"]}, "to": "double", "onError": 0, "onNull": 0}}}}}]).to_list(length=1)
+    pending_cod = float(cod_rows[0]["total"]) if cod_rows else 0.0
+    today = datetime.now(timezone.utc).date(); today_count = 0
+    async for o in db.orders.find({}, {"created_at": 1, "createdAt": 1, "date": 1}):
+        value = o.get("created_at") or o.get("createdAt") or o.get("date")
+        if isinstance(value, datetime) and value.astimezone(timezone.utc).date() == today: today_count += 1
+        elif value and str(value).startswith(today.isoformat()): today_count += 1
     status_counts = {}
-    async for row in db.orders.aggregate([{"$group": {"_id": "$status", "count": {"$sum": 1}}}]):
-        status_counts[str(row.get("_id") or "unknown")] = row["count"]
-    return {
-        "total_orders": orders,
-        "total_users": users,
-        "total_products": products,
-        "total_revenue": revenue,
-        "orders_today": today_count,
-        "status_counts": status_counts,
-        "database": "connected",
-    }
-
+    async for row in db.orders.aggregate([{"$group": {"_id": "$status", "count": {"$sum": 1}}}]): status_counts[str(row.get("_id") or "unknown")] = int(row["count"])
+    return {"total_orders": total_orders, "today_orders": today_count, "orders_today": today_count, "total_users": total_users, "total_products": total_products, "total_revenue": total_revenue, "pending_cod": pending_cod, "paid_orders": await db.orders.count_documents({"payment_status": {"$in": ["paid", "Paid"]}}), "failed_payments": await db.orders.count_documents({"payment_status": {"$in": ["failed", "Failed"]}}), **status_counts, "status_counts": status_counts, "database": "connected"}
 
 @router.get("/orders")
 async def all_orders(admin: dict = Depends(get_admin_user)):
@@ -191,6 +181,16 @@ async def customers(admin: dict = Depends(get_admin_user)):
     return result
 
 
+@router.get("/customers/{customer_id}")
+async def customer_detail(customer_id: str, admin: dict = Depends(get_admin_user)):
+    if not ObjectId.is_valid(customer_id): raise HTTPException(400, "Invalid customer ID")
+    user = await db.users.find_one({"_id": ObjectId(customer_id)})
+    if not user: raise HTTPException(404, "Customer not found")
+    email = str(user.get("email") or "").strip().lower(); uid = str(user.get("_id"))
+    orders = [normalize_order(o) async for o in db.orders.find({"$or": [{"user_id": uid}, {"user_id": user.get("_id")}, {"email": email}]}).sort("created_at", -1)]
+    user = jsonable(user); user.pop("password", None); user.pop("password_hash", None); user["orders"] = orders; user["order_count"] = len(orders); user["total_spent"] = sum(float(o.get("total_amount") or o.get("total") or 0) for o in orders if str(o.get("payment_status")).lower() == "paid"); return user
+
+
 @router.get("/products")
 async def all_products(admin: dict = Depends(get_admin_user)):
     return [jsonable(p) async for p in db.products.find().sort("name", 1)]
@@ -221,6 +221,12 @@ async def collection(collection: str, admin: dict = Depends(get_admin_user)):
     if collection not in allowed:
         raise HTTPException(400, "Collection not available")
     return [jsonable(x) async for x in db[collection].find().sort([("created_at", -1), ("createdAt", -1)]).limit(500)]
+
+
+@router.get("/collections/{collection}")
+async def collections_alias(collection: str, admin: dict = Depends(get_admin_user)):
+    """Compatibility alias for older App Admin builds."""
+    return await collection(collection, admin)
 
 
 @router.get("/system")
