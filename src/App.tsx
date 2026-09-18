@@ -1,0 +1,175 @@
+﻿import { useCallback, useEffect, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { useSwipeable } from "react-swipeable";
+import { App as CapacitorApp } from "@capacitor/app";
+
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { CartProvider } from "@/context/CartContext";
+import { AuthProvider } from "@/context/AuthContext";
+
+import FloatingCartBar from "@/components/FloatingCartBar";
+import SplashScreen from "./pages/SplashScreen";
+import Home from "./pages/Home";
+import CategoryPage from "./pages/CategoryPage";
+import ProductDetail from "./pages/ProductDetail";
+import Cart from "./pages/Cart";
+import Checkout from "./pages/Checkout";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
+import VerifySignup from "./pages/VerifySignup";
+import Profile from "./pages/Profile";
+import Orders from "./pages/Orders";
+import Search from "./pages/Search";
+import Menu from "./pages/Menu";
+import Contact from "./pages/Contact";
+import NotFound from "./pages/NotFound";
+import ForgotPassword from "./pages/ForgotPassword";
+import SavedAddresses from "./pages/SavedAddresses";
+import TrackOrder from "./pages/TrackOrder";
+import Admin from "./pages/Admin";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import Terms from "./pages/Terms";
+
+const queryClient = new QueryClient();
+
+function isLoggedIn() {
+  return Boolean(localStorage.getItem("amma-user"));
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  return isLoggedIn() ? <>{children}</> : <Navigate to="/" replace />;
+}
+
+function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    let listener: { remove: () => void } | undefined;
+
+    CapacitorApp.addListener("backButton", () => {
+      const noBackPages = ["/", "/home", "/login"];
+
+      if (noBackPages.includes(location.pathname)) {
+        CapacitorApp.exitApp();
+      } else {
+        navigate(-1);
+      }
+    }).then((sub) => {
+      listener = sub;
+    });
+
+    return () => {
+      listener?.remove();
+    };
+  }, [location.pathname, navigate]);
+
+  const handlers = useSwipeable({
+    onSwipedRight: (e) => {
+      const startX = e.initial[0];
+      const noBackPages = ["/", "/home", "/login"];
+
+      if (
+        startX < 35 &&
+        e.deltaX > 100 &&
+        !noBackPages.includes(location.pathname)
+      ) {
+        navigate(-1);
+      }
+    },
+    trackTouch: true,
+    trackMouse: false,
+  });
+
+  return (
+    <div {...handlers} className="min-h-screen">
+      {children}
+    </div>
+  );
+}
+
+export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = useCallback(() => setShowSplash(false), []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <CartProvider>
+          <TooltipProvider>
+            <Toaster />
+
+            <div className="max-w-md mx-auto min-h-screen bg-background relative overflow-hidden shadow-2xl">
+              {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
+
+              <BrowserRouter>
+                <AppSwipeWrapper>
+                  <Routes>
+                    <Route
+  path="/"
+  element={
+    localStorage.getItem("amma-user")
+      ? <Navigate to="/home" replace />
+      : <Login />
+  }
+/>
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/signup" element={<Signup />} />
+                    <Route path="/verify-signup" element={<VerifySignup />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+
+                    <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                    <Route path="/pickles" element={<ProtectedRoute><CategoryPage /></ProtectedRoute>} />
+                    <Route path="/pindi-vantalu" element={<ProtectedRoute><CategoryPage /></ProtectedRoute>} />
+                    <Route path="/product/:id" element={<ProtectedRoute><ProductDetail /></ProtectedRoute>} />
+                    <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
+                    <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
+                    <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
+                    <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
+                    <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
+                    <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
+                    <Route path="/privacy" element={<PrivacyPolicy />} />
+                    <Route path="/terms" element={<Terms />} />
+                    <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
+                    <Route
+  path="/track"
+  element={
+    <ProtectedRoute>
+      <TrackOrder />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="/ops-admin-7k9x"
+  element={
+    <ProtectedRoute>
+      <Admin />
+    </ProtectedRoute>
+  }
+/>
+
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+
+                  <FloatingCartBar />
+                </AppSwipeWrapper>
+              </BrowserRouter>
+            </div>
+          </TooltipProvider>
+        </CartProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+

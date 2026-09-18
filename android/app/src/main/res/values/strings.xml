@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Amma Home Foods</string>
+    <string name="title_activity_main">Amma Home Foods</string>
+    <string name="package_name">com.ammahomepickles.app</string>
+    <string name="custom_url_scheme">com.ammahomepickles.app</string>
+    <string name="server_client_id">535089149968-djh5r9kvh6eikgdfceakmk256qfd8cba.apps.googleusercontent.com</string>
+</resources>
