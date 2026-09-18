@@ -1,21 +1,33 @@
-from datetime import datetime, timezone
-import random
-from bson import ObjectId
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from fastapi.responses import FileResponse
-import os
+from fastapi import APIRouter, Depends, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
+from datetime import datetime, timezone
+from bson import ObjectId
+import random
 
-from config import settings
-from middleware.auth_middleware import get_current_user
 from models import OrderCreate, RazorpayVerify
-from utils.razorpay_handler import create_order as create_razorpay_order, verify_signature
-from utils.invoice_generator import create_order_pdfs, INVOICE_DIR
-from utils.notification_service import order_notifications
-from utils.shiprocket_service import create_shiprocket_order, assign_shiprocket_awb
+from middleware.auth_middleware import get_current_user
+from utils.razorpay_handler import create_order, verify_signature
+from utils.sms_service import send_order_sms
+from utils.invoice_generator import create_order_pdfs
+from utils.email_service import send_order_email_with_pdfs
+from utils.admin_order_alert import send_admin_order_alert
+from utils.whatsapp_service import send_order_whatsapp
+from utils.shiprocket_service import (
+    create_shiprocket_order,
+    assign_shiprocket_awb,
+)
+from config import settings
 
-router = APIRouter(prefix="/orders", tags=["orders"])
-db = AsyncIOMotorClient(settings.MONGODB_URL)[settings.DATABASE_NAME]
+
+router = APIRouter(
+    prefix="/orders",
+    tags=["orders"],
+)
+
+
+db = AsyncIOMotorClient(
+    settings.MONGODB_URL
+)[settings.DATABASE_NAME]
 
 
 def utc_now():
@@ -23,218 +35,1027 @@ def utc_now():
 
 
 def order_number():
-    return "AHP" + datetime.now(timezone.utc).strftime("%y%m%d") + str(random.randint(1000, 9999))
+    return (
+        "AHP"
+        + datetime.now(timezone.utc).strftime("%y%m%d")
+        + str(random.randint(1000, 9999))
+    )
 
 
-def serialize_order(order: dict):
-    if order and "_id" in order:
-        order["_id"] = str(order["_id"])
-    return order
-
-
-def user_name(user):
-    return user.get("full_name") or user.get("name") or user.get("email") or "Customer"
-
-
-async def price_and_enrich_items(items):
-    enriched = []
-    total = 0
-    for requested in items:
-        product = await db.products.find_one({"id": requested.product_id, "is_active": True})
-        if not product:
-            raise HTTPException(400, f"Product not available: {requested.product_id}")
-        variants = product.get("variants") or []
-        variant = next((v for v in variants if str(v.get("weight")) == str(requested.weight)), None)
-        if not variant:
-            raise HTTPException(400, f"Variant not available: {product.get('name', requested.product_id)} / {requested.weight}")
-        official_price = int(variant.get("price") or 0)
-        if official_price <= 0:
-            raise HTTPException(400, "Invalid product price")
-        qty = int(requested.quantity)
-        line = official_price * qty
-        total += line
-        enriched.append({
-            "product_id": product.get("id", requested.product_id),
-            "name": product.get("name", requested.product_id),
-            "image": product.get("image", ""),
-            "weight": requested.weight,
-            "price": official_price,
-            "quantity": qty,
-            "qty": qty,
-            "total": line,
-        })
-    return enriched, total
-
-
-async def create_shipment_for_order(order_id):
-    order = await db.orders.find_one({"_id": order_id})
-    if not order or order.get("shiprocket_order_id") or order.get("shipment_id"):
-        return order
-    try:
-        response = create_shiprocket_order(order)
-        if not response:
-            return order
-        shiprocket_order_id = response.get("order_id") or response.get("id")
-        shipment_id = response.get("shipment_id") or response.get("shipmentId")
-        awb = response.get("awb_code") or response.get("awb") or ""
-        courier = response.get("courier_name") or response.get("courier") or ""
-        awb_response = None
-        if shipment_id and not awb:
-            awb_response = assign_shiprocket_awb(shipment_id)
-            if isinstance(awb_response, dict) and awb_response.get("success") is not False:
-                data = awb_response.get("response") if isinstance(awb_response.get("response"), dict) else awb_response
-                awb = data.get("awb_code") or data.get("awb") or awb
-                courier = data.get("courier_name") or data.get("courier") or courier
-        fields = {"shiprocket_response": response, "delivery_provider": "shiprocket"}
-        if shiprocket_order_id: fields["shiprocket_order_id"] = str(shiprocket_order_id)
-        if shipment_id: fields["shipment_id"] = str(shipment_id)
-        if awb: fields["awb_code"] = str(awb)
-        if courier: fields["courier_name"] = str(courier)
-        if awb_response is not None: fields["shiprocket_awb_response"] = awb_response
-        await db.orders.update_one({"_id": order_id}, {"$set": fields})
-        return await db.orders.find_one({"_id": order_id})
-    except Exception as exc:
-        print("[order] Shiprocket error:", exc)
-        return order
-
-
-async def finalize_order(order_id, background_tasks: BackgroundTasks):
-    order = await db.orders.find_one({"_id": order_id})
+def serialize_order(order: dict) -> dict:
     if not order:
-        return None
-    order = await create_shipment_for_order(order_id) or order
-    if not order.get("invoices"):
-        try:
-            pdfs = create_order_pdfs(order)
-            await db.orders.update_one({"_id": order_id}, {"$set": {"invoices": pdfs, "invoice": pdfs.get("invoice")}})
-            order["invoices"] = pdfs; order["invoice"] = pdfs.get("invoice")
-        except Exception as exc:
-            print("[order] PDF error:", exc)
-    # Notifications are non-critical; never fail a paid/confirmed order because a provider is down.
-    if not order.get("notifications", {}).get("order_attempted"):
-        background_tasks.add_task(_send_order_notifications, order_id, order)
-        await db.orders.update_one({"_id": order_id}, {"$set": {"notifications.order_attempted": True}})
+        return order
+
+    if "_id" in order:
+        order["_id"] = str(order["_id"])
+
     return order
 
 
-async def _send_order_notifications(order_id, order):
-    try:
-        result = order_notifications(order, order.get("invoices"))
-        await db.orders.update_one({"_id": order_id}, {"$set": {"notifications.order_result": result, "notifications.order_sent_at": utc_now()}})
-        print("[order] notifications:", order.get("order_number"), result)
-    except Exception as exc:
-        await db.orders.update_one({"_id": order_id}, {"$set": {"notifications.order_error": str(exc)}})
-        print("[order] notification error:", exc)
+def get_user_name(user: dict) -> str:
+    return (
+        user.get("full_name")
+        or user.get("name")
+        or user.get("email")
+        or "Customer"
+    )
 
+
+def get_authoritative_variant(product: dict, weight: str) -> dict | None:
+    """Return the Website/MongoDB customer price for a requested weight.
+
+    `prices` is the authoritative customer-facing list. `variants` is
+    retained only as a legacy fallback for products that have no `prices`.
+    The client-submitted price is never trusted.
+    """
+    price_list = product.get("prices")
+    if not isinstance(price_list, list) or not price_list:
+        price_list = product.get("variants")
+
+    if not isinstance(price_list, list):
+        return None
+
+    for entry in price_list:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("weight", "")).strip() != str(weight).strip():
+            continue
+        try:
+            price = int(entry.get("price", 0))
+        except (TypeError, ValueError):
+            return None
+        if price <= 0:
+            return None
+        return {"weight": str(weight).strip(), "price": price}
+
+    return None
+
+
+# ============================================================
+# PLACE ORDER
+# ============================================================
 
 @router.post("")
-async def place_order(body: OrderCreate, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
-    items, subtotal = await price_and_enrich_items(body.items)
-    payment_method = body.payment_method.lower()
-    order_no = order_number()
-    user_id = str(user["sub"])
-    customer = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
-    email = str((customer or {}).get("email") or user.get("email") or "").lower()
-    delivery_fee = 40
-    total = subtotal + delivery_fee
-    now = utc_now()
-    doc = {
-        "source": "app",
-        "user_id": user_id,
-        "email": email,
-        "order_number": order_no,
-        "order_id": order_no,
-        "name": body.shipping.name,
-        "phone": body.shipping.phone,
-        "address": body.shipping.address,
-        "city": body.shipping.city,
-        "pincode": body.shipping.pincode,
-        "payment": "COD" if payment_method == "cod" else "Razorpay",
-        "payment_method": payment_method,
-        "payment_status": "pending",
-        "status": "confirmed" if payment_method == "cod" else "pending",
-        "items": items,
-        "total": total,
-        "total_amount": total,
-        "subtotal": subtotal,
-        "delivery_fee": delivery_fee,
-        "shipping": body.shipping.model_dump(),
-        "notes": body.notes or "",
-        "created_at": now,
-        "updated_at": now,
-        "date": now,
-    }
-    if payment_method == "razorpay":
-        razorpay_order = create_razorpay_order(total, order_no)
-        if not razorpay_order:
-            raise HTTPException(503, "Razorpay is not configured or unavailable")
-        doc["razorpay_order_id"] = razorpay_order["id"]
-    result = await db.orders.insert_one(doc)
-    order_id = result.inserted_id
-    await db.cart.delete_many({"user_id": user_id})
+async def place_order(
+    body: OrderCreate,
+    user: dict = Depends(get_current_user),
+):
+    try:
+        # Resolve every item against MongoDB. Never trust the price sent by
+        # the browser/app because the customer can modify request payloads.
+        authoritative_items = []
+        total = 0
 
-    if payment_method == "cod":
-        order = await finalize_order(order_id, background_tasks)
-    else:
-        order = await db.orders.find_one({"_id": order_id})
+        for item in body.items:
+            if item.quantity <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid quantity for {item.product_id}",
+                )
 
-    return {
-        "id": str(order_id), "order_number": order_no,
-        "razorpay_order_id": doc.get("razorpay_order_id"),
-        "key_id": settings.RAZORPAY_KEY_ID if payment_method == "razorpay" else None,
-        "total_amount": total,
-    }
+            product = await db.products.find_one({
+                "id": item.product_id,
+                "is_active": True,
+            })
 
+            if not product:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Product unavailable: {item.product_id}",
+                )
+
+            variant = get_authoritative_variant(
+                product,
+                item.weight,
+            )
+
+            if not variant:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Pack size unavailable: {item.product_id} ({item.weight})",
+                )
+
+            line_total = variant["price"] * item.quantity
+            total += line_total
+            authoritative_items.append({
+                "product_id": item.product_id,
+                "weight": variant["weight"],
+                "price": variant["price"],
+                "quantity": item.quantity,
+            })
+
+        order_no = order_number()
+
+        payment_method = (
+            str(body.payment_method)
+            .strip()
+            .lower()
+        )
+
+        if payment_method not in {
+            "cod",
+            "razorpay",
+        }:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid payment method",
+            )
+
+        doc = {
+            "user_id": str(user["sub"]),
+            "email": str(user.get("email") or "").strip().lower(),
+            "customer_name": get_user_name(user),
+            "name": get_user_name(user),
+            "phone": body.shipping.phone,
+            "order_number": order_no,
+            "total_amount": total,
+            "items": authoritative_items,
+            "shipping": body.shipping.model_dump(),
+            "payment_method": payment_method,
+            "payment_status": "pending",
+            "status": "pending",
+            "notes": body.notes or "",
+            "created_at": utc_now(),
+            "updated_at": utc_now(),
+        }
+
+        # ====================================================
+        # CREATE RAZORPAY ORDER
+        # ====================================================
+
+        if payment_method == "razorpay":
+            try:
+                razorpay_order = create_order(
+                    total,
+                    order_no,
+                )
+
+                if not razorpay_order:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="Unable to create Razorpay order",
+                    )
+
+                doc["razorpay_order_id"] = (
+                    razorpay_order["id"]
+                )
+
+            except HTTPException:
+                raise
+
+            except Exception as error:
+                print(
+                    "RAZORPAY CREATE ERROR:",
+                    error,
+                )
+
+                raise HTTPException(
+                    status_code=500,
+                    detail="Unable to create Razorpay order",
+                )
+
+        # ====================================================
+        # SAVE ORDER TO MONGODB
+        # ====================================================
+
+        result = await db.orders.insert_one(
+            doc
+        )
+
+        order_id = result.inserted_id
+
+        saved = await db.orders.find_one(
+            {
+                "_id": order_id,
+            }
+        )
+
+        if not saved:
+            raise HTTPException(
+                status_code=500,
+                detail="Order could not be saved",
+            )
+
+        # ====================================================
+        # COD ORDER
+        # ====================================================
+
+        if payment_method == "cod":
+
+            await db.orders.update_one(
+                {
+                    "_id": order_id,
+                },
+                {
+                    "$set": {
+                        "status": "confirmed",
+                        "payment_status": "pending",
+                        "updated_at": utc_now(),
+                    }
+                },
+            )
+
+            saved = await db.orders.find_one(
+                {
+                    "_id": order_id,
+                }
+            )
+
+            if not saved:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Order could not be loaded",
+                )
+
+            # =================================================
+            # SHIPROCKET
+            # =================================================
+
+            try:
+                shiprocket = (
+                    create_shiprocket_order(
+                        saved
+                    )
+                )
+
+                if shiprocket:
+                    shiprocket_order_id = (
+                        shiprocket.get("order_id")
+                        or shiprocket.get("id")
+                    )
+
+                    shipment_id = (
+                        shiprocket.get("shipment_id")
+                        or shiprocket.get("shipmentId")
+                    )
+
+                    awb_code = (
+                        shiprocket.get("awb_code")
+                        or shiprocket.get("awb")
+                        or ""
+                    )
+
+                    courier_name = (
+                        shiprocket.get("courier_name")
+                        or shiprocket.get("courier")
+                        or ""
+                    )
+
+                    awb_response = None
+
+                    # Create/assign AWB after Shiprocket shipment creation.
+                    if shipment_id and not awb_code:
+                        try:
+                            awb_response = assign_shiprocket_awb(
+                                shipment_id
+                            )
+
+                            if (
+                                isinstance(awb_response, dict)
+                                and awb_response.get("success") is not False
+                            ):
+                                awb_data = (
+                                    awb_response.get("response")
+                                    if isinstance(
+                                        awb_response.get("response"),
+                                        dict,
+                                    )
+                                    else awb_response
+                                )
+
+                                awb_code = (
+                                    awb_data.get("awb_code")
+                                    or awb_data.get("awb")
+                                    or awb_code
+                                )
+
+                                courier_name = (
+                                    awb_data.get("courier_name")
+                                    or awb_data.get("courier")
+                                    or courier_name
+                                )
+
+                        except Exception as awb_error:
+                            print(
+                                "SHIPROCKET AWB ASSIGN ERROR:",
+                                awb_error,
+                            )
+
+                    update_fields = {
+                        "shiprocket_response": shiprocket,
+                        "delivery_provider": "shiprocket",
+                    }
+
+                    if awb_response is not None:
+                        update_fields["shiprocket_awb_response"] = (
+                            awb_response
+                        )
+
+                    if shiprocket_order_id:
+                        update_fields["shiprocket_order_id"] = (
+                            shiprocket_order_id
+                        )
+
+                    if shipment_id:
+                        update_fields["shipment_id"] = shipment_id
+
+                    if awb_code:
+                        update_fields["awb_code"] = str(awb_code)
+
+                    if courier_name:
+                        update_fields["courier_name"] = courier_name
+
+                    await db.orders.update_one(
+                        {
+                            "_id": order_id,
+                        },
+                        {
+                            "$set": update_fields
+                        },
+                    )
+
+                    print(
+                        "SHIPROCKET COD SAVED:",
+                        {
+                            "order_id": shiprocket_order_id,
+                            "shipment_id": shipment_id,
+                            "awb_code": awb_code,
+                        },
+                    )
+
+            except Exception as error:
+                print(
+                    "SHIPROCKET COD ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # GENERATE COD INVOICE
+            # =================================================
+
+            pdfs = None
+
+            try:
+                pdfs = create_order_pdfs(
+                    saved
+                )
+
+                if pdfs:
+                    await db.orders.update_one(
+                        {
+                            "_id": order_id,
+                        },
+                        {
+                            "$set": {
+                                "invoices": pdfs,
+                                "invoice": pdfs.get(
+                                    "invoice"
+                                ),
+                            }
+                        },
+                    )
+
+                    print(
+                        "COD INVOICE CREATED:",
+                        order_no,
+                    )
+
+            except Exception as error:
+                print(
+                    "COD INVOICE ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # CUSTOMER COD EMAIL
+            # Independent from admin alert
+            # =================================================
+
+            if pdfs:
+                try:
+                    send_order_email_with_pdfs(
+                        user["email"],
+                        get_user_name(user),
+                        order_no,
+                        total,
+                        saved["items"],
+                        saved["shipping"].get(
+                            "address",
+                            "",
+                        ),
+                        "cod",
+                        "confirmed",
+                        pdfs,
+                    )
+
+                    print(
+                        "CUSTOMER ORDER EMAIL SENT:",
+                        order_no,
+                        user.get(
+                            "email",
+                            "",
+                        ),
+                    )
+
+                except Exception as error:
+                    print(
+                        "CUSTOMER ORDER EMAIL ERROR:",
+                        error,
+                    )
+
+            # =================================================
+            # ADMIN COD ORDER ALERT
+            # Completely independent
+            # =================================================
+
+            try:
+                print(
+                    "ADMIN ORDER ALERT START:",
+                    order_no,
+                )
+
+                send_admin_order_alert(
+                    order_number=order_no,
+                    customer_name=get_user_name(
+                        user
+                    ),
+                    customer_email=user.get(
+                        "email",
+                        "",
+                    ),
+                    customer_phone=(
+                        saved["shipping"].get(
+                            "phone",
+                            "",
+                        )
+                    ),
+                    total_amount=float(
+                        total
+                    ),
+                    payment_method="cod",
+                    payment_status="pending",
+                    shipping=saved["shipping"],
+                    items=saved["items"],
+                )
+
+                print(
+                    "ADMIN ORDER ALERT FINISHED:",
+                    order_no,
+                )
+
+            except Exception as error:
+                print(
+                    "ADMIN ORDER ALERT CALL ERROR:",
+                    error,
+                )
+
+            try:
+                latest = await db.orders.find_one({"_id": order_id})
+                if latest:
+                    send_order_whatsapp(latest)
+            except Exception as error:
+                print("WHATSAPP COD ORDER ERROR:", error)
+
+            try:
+                send_order_sms(body.shipping.phone, order_no, total)
+            except Exception as error:
+                print("SMS COD ORDER ERROR:", error)
+
+        # ====================================================
+        # CLEAR CART
+        # ====================================================
+
+        try:
+            await db.cart.delete_many(
+                {
+                    "user_id": str(
+                        user["sub"]
+                    )
+                }
+            )
+
+        except Exception as error:
+            print(
+                "CART CLEAR ERROR:",
+                error,
+            )
+
+        # ====================================================
+        # RETURN ORDER
+        # ====================================================
+
+        return {
+            "id": str(order_id),
+            "order_number": order_no,
+            "razorpay_order_id": doc.get(
+                "razorpay_order_id"
+            ),
+            "key_id": (
+                settings.RAZORPAY_KEY_ID
+                if payment_method == "razorpay"
+                else None
+            ),
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(
+            "PLACE ORDER ERROR:",
+            error,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Order placement failed",
+        )
+
+
+# ============================================================
+# MY ORDERS
+# ============================================================
 
 @router.get("")
-async def my_orders(user: dict = Depends(get_current_user)):
-    result = []
-    async for order in db.orders.find({"user_id": str(user["sub"])}).sort("created_at", -1):
-        result.append(serialize_order(order))
-    return result
+async def my_orders(
+    user: dict = Depends(get_current_user),
+):
+    try:
+        orders = []
 
+        async for order in (
+            db.orders.find({
+                "$or": [
+                    {"user_id": str(user["sub"])},
+                    {"email": str(user.get("email") or "").strip().lower()},
+                ]
+            })
+            .sort(
+                "created_at",
+                -1,
+            )
+        ):
+            orders.append(
+                serialize_order(
+                    order
+                )
+            )
+
+        return orders
+
+    except Exception as error:
+        print(
+            "GET ORDERS ERROR:",
+            error,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch orders",
+        )
+
+
+# ============================================================
+# GET ONE ORDER
+# ============================================================
 
 @router.get("/{order_id}")
-async def get_order(order_id: str, user: dict = Depends(get_current_user)):
-    if not ObjectId.is_valid(order_id): raise HTTPException(400, "Invalid order ID")
-    order = await db.orders.find_one({"_id": ObjectId(order_id), "user_id": str(user["sub"])})
-    if not order: raise HTTPException(404, "Order not found")
-    return serialize_order(order)
+async def get_order(
+    order_id: str,
+    user: dict = Depends(get_current_user),
+):
+    if not ObjectId.is_valid(
+        order_id
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order ID",
+        )
+
+    try:
+        order = await db.orders.find_one(
+            {
+                "_id": ObjectId(order_id),
+                "$or": [
+                    {"user_id": str(user["sub"])},
+                    {"email": str(user.get("email") or "").strip().lower()},
+                ],
+            }
+        )
+
+        if not order:
+            raise HTTPException(
+                status_code=404,
+                detail="Order not found",
+            )
+
+        return serialize_order(
+            order
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print(
+            "GET ORDER ERROR:",
+            error,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch order",
+        )
 
 
-@router.get("/{order_id}/invoice/{kind}")
-async def customer_invoice(order_id: str, kind: str, user: dict = Depends(get_current_user)):
-    if not ObjectId.is_valid(order_id) or kind not in {"invoice", "summary"}:
-        raise HTTPException(400, "Invalid invoice request")
-    order = await db.orders.find_one({"_id": ObjectId(order_id), "user_id": str(user["sub"])})
-    if not order:
-        raise HTTPException(404, "Order not found")
-    file_name = (order.get("invoices") or {}).get(kind) or order.get("invoice")
-    if not file_name:
-        raise HTTPException(404, "Invoice not generated")
-    path = os.path.join(INVOICE_DIR, os.path.basename(str(file_name)))
-    if not os.path.isfile(path):
-        raise HTTPException(404, "Invoice file not found")
-    return FileResponse(path, media_type="application/pdf", filename=os.path.basename(path))
-
+# ============================================================
+# VERIFY RAZORPAY PAYMENT
+# ============================================================
 
 @router.post("/verify-payment")
-async def verify_payment(body: RazorpayVerify, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
-    if not ObjectId.is_valid(body.order_id): raise HTTPException(400, "Invalid order ID")
-    oid = ObjectId(body.order_id)
-    order = await db.orders.find_one({"_id": oid, "user_id": str(user["sub"])})
-    if not order: raise HTTPException(404, "Order not found")
-    if order.get("payment_status") == "paid":
-        return {"verified": True, "already_processed": True}
-    if order.get("razorpay_order_id") != body.razorpay_order_id:
-        raise HTTPException(400, "Razorpay order mismatch")
-    verified = verify_signature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature)
-    if not verified:
-        await db.orders.update_one({"_id": oid}, {"$set": {"payment_status": "failed", "updated_at": utc_now()}})
-        raise HTTPException(400, "Payment verification failed")
-    await db.orders.update_one({"_id": oid}, {"$set": {
-        "razorpay_payment_id": body.razorpay_payment_id,
-        "payment_status": "paid", "status": "confirmed", "updated_at": utc_now(),
-    }})
-    await finalize_order(oid, background_tasks)
-    return {"verified": True}
+async def verify_payment(
+    body: RazorpayVerify,
+    user: dict = Depends(get_current_user),
+):
+    if not ObjectId.is_valid(
+        body.order_id
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid order ID",
+        )
+
+    order_object_id = ObjectId(
+        body.order_id
+    )
+
+    # ========================================================
+    # VERIFY SIGNATURE
+    # ========================================================
+
+    try:
+        verified = verify_signature(
+            body.razorpay_order_id,
+            body.razorpay_payment_id,
+            body.razorpay_signature,
+        )
+
+    except Exception as error:
+        print(
+            "RAZORPAY VERIFY ERROR:",
+            error,
+        )
+
+        verified = False
+
+    # ========================================================
+    # UPDATE PAYMENT
+    # ========================================================
+
+    update_result = await db.orders.update_one(
+        {
+            "_id": order_object_id,
+            "user_id": str(
+                user["sub"]
+            ),
+        },
+        {
+            "$set": {
+                "razorpay_payment_id":
+                    body.razorpay_payment_id,
+
+                "payment_status": (
+                    "paid"
+                    if verified
+                    else "failed"
+                ),
+
+                "status": (
+                    "confirmed"
+                    if verified
+                    else "pending"
+                ),
+
+                "updated_at": utc_now(),
+            }
+        },
+    )
+
+    if update_result.matched_count == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    # ========================================================
+    # SUCCESSFUL PAYMENT
+    # ========================================================
+
+    if verified:
+        try:
+            order = await db.orders.find_one(
+                {
+                    "_id": order_object_id,
+                    "user_id": str(
+                        user["sub"]
+                    ),
+                }
+            )
+
+            if not order:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Order not found",
+                )
+
+            # =================================================
+            # SHIPROCKET
+            # =================================================
+
+            try:
+                shiprocket = (
+                    create_shiprocket_order(
+                        order
+                    )
+                )
+
+                if shiprocket:
+                    shiprocket_order_id = (
+                        shiprocket.get("order_id")
+                        or shiprocket.get("id")
+                    )
+
+                    shipment_id = (
+                        shiprocket.get("shipment_id")
+                        or shiprocket.get("shipmentId")
+                    )
+
+                    awb_code = (
+                        shiprocket.get("awb_code")
+                        or shiprocket.get("awb")
+                        or ""
+                    )
+
+                    courier_name = (
+                        shiprocket.get("courier_name")
+                        or shiprocket.get("courier")
+                        or ""
+                    )
+
+                    awb_response = None
+
+                    # Create/assign AWB after Shiprocket shipment creation.
+                    if shipment_id and not awb_code:
+                        try:
+                            awb_response = assign_shiprocket_awb(
+                                shipment_id
+                            )
+
+                            if (
+                                isinstance(awb_response, dict)
+                                and awb_response.get("success") is not False
+                            ):
+                                awb_data = (
+                                    awb_response.get("response")
+                                    if isinstance(
+                                        awb_response.get("response"),
+                                        dict,
+                                    )
+                                    else awb_response
+                                )
+
+                                awb_code = (
+                                    awb_data.get("awb_code")
+                                    or awb_data.get("awb")
+                                    or awb_code
+                                )
+
+                                courier_name = (
+                                    awb_data.get("courier_name")
+                                    or awb_data.get("courier")
+                                    or courier_name
+                                )
+
+                        except Exception as awb_error:
+                            print(
+                                "SHIPROCKET AWB ASSIGN ERROR:",
+                                awb_error,
+                            )
+
+                    update_fields = {
+                        "shiprocket_response": shiprocket,
+                        "delivery_provider": "shiprocket",
+                    }
+
+                    if awb_response is not None:
+                        update_fields["shiprocket_awb_response"] = (
+                            awb_response
+                        )
+
+                    if shiprocket_order_id:
+                        update_fields["shiprocket_order_id"] = (
+                            shiprocket_order_id
+                        )
+
+                    if shipment_id:
+                        update_fields["shipment_id"] = shipment_id
+
+                    if awb_code:
+                        update_fields["awb_code"] = str(awb_code)
+
+                    if courier_name:
+                        update_fields["courier_name"] = courier_name
+
+                    await db.orders.update_one(
+                        {
+                            "_id": order_object_id,
+                        },
+                        {
+                            "$set": update_fields
+                        },
+                    )
+
+                    print(
+                        "SHIPROCKET PREPAID SAVED:",
+                        {
+                            "order_id": shiprocket_order_id,
+                            "shipment_id": shipment_id,
+                            "awb_code": awb_code,
+                        },
+                    )
+
+            except Exception as error:
+                print(
+                    "SHIPROCKET PREPAID ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # GENERATE ONLINE PAYMENT INVOICE
+            # =================================================
+
+            pdfs = None
+
+            try:
+                pdfs = create_order_pdfs(
+                    order
+                )
+
+                if pdfs:
+                    await db.orders.update_one(
+                        {
+                            "_id":
+                                order_object_id,
+                        },
+                        {
+                            "$set": {
+                                "invoices": pdfs,
+                                "invoice": pdfs.get(
+                                    "invoice"
+                                ),
+                            }
+                        },
+                    )
+
+                    print(
+                        "PREPAID INVOICE CREATED:",
+                        order["order_number"],
+                    )
+
+            except Exception as error:
+                print(
+                    "PREPAID INVOICE ERROR:",
+                    error,
+                )
+
+            # =================================================
+            # CUSTOMER ONLINE PAYMENT EMAIL
+            # Independent from admin alert
+            # =================================================
+
+            if pdfs:
+                try:
+                    send_order_email_with_pdfs(
+                        user["email"],
+                        get_user_name(user),
+                        order["order_number"],
+                        order["total_amount"],
+                        order["items"],
+                        order["shipping"].get(
+                            "address",
+                            "",
+                        ),
+                        "razorpay",
+                        "paid",
+                        pdfs,
+                    )
+
+                    print(
+                        "CUSTOMER ORDER EMAIL SENT:",
+                        order["order_number"],
+                        user.get(
+                            "email",
+                            "",
+                        ),
+                    )
+
+                except Exception as error:
+                    print(
+                        "CUSTOMER ORDER EMAIL ERROR:",
+                        error,
+                    )
+
+            # =================================================
+            # ADMIN ONLINE PAYMENT ALERT
+            # Independent from customer email
+            # =================================================
+
+            try:
+                print(
+                    "ADMIN ORDER ALERT START:",
+                    order["order_number"],
+                )
+
+                send_admin_order_alert(
+                    order_number=(
+                        order[
+                            "order_number"
+                        ]
+                    ),
+
+                    customer_name=(
+                        get_user_name(
+                            user
+                        )
+                    ),
+
+                    customer_email=(
+                        user.get(
+                            "email",
+                            "",
+                        )
+                    ),
+
+                    customer_phone=(
+                        order[
+                            "shipping"
+                        ].get(
+                            "phone",
+                            "",
+                        )
+                    ),
+
+                    total_amount=float(
+                        order[
+                            "total_amount"
+                        ]
+                    ),
+
+                    payment_method="razorpay",
+
+                    payment_status="paid",
+
+                    shipping=order[
+                        "shipping"
+                    ],
+
+                    items=order[
+                        "items"
+                    ],
+                )
+
+                print(
+                    "ADMIN ORDER ALERT FINISHED:",
+                    order["order_number"],
+                )
+
+            except Exception as error:
+                print(
+                    "ADMIN ORDER ALERT CALL ERROR:",
+                    error,
+                )
+
+            try:
+                latest = await db.orders.find_one({"_id": order_object_id})
+                if latest:
+                    send_order_whatsapp(latest)
+            except Exception as error:
+                print("WHATSAPP RAZORPAY ORDER ERROR:", error)
+
+            try:
+                send_order_sms(order["shipping"].get("phone", ""), order["order_number"], int(order.get("total_amount", 0)))
+            except Exception as error:
+                print("SMS RAZORPAY ORDER ERROR:", error)
+
+        except HTTPException:
+            raise
+
+        except Exception as error:
+            print(
+                "RAZORPAY POST-PAYMENT ERROR:",
+                error,
+            )
+
+    return {
+        "verified": verified,
+    }

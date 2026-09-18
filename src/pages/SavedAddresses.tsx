@@ -63,9 +63,8 @@ export default function SavedAddresses() {
   const loadAddresses = async () => {
     if (!user?.id) return;
 
-    const res = await fetch(`${API}/addresses`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
-    });
+    const token = localStorage.getItem("token");
+    const res = await fetch(`${API}/addresses/${user.id}`, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json();
 
     setAddresses(data.addresses || []);
@@ -122,22 +121,13 @@ export default function SavedAddresses() {
     }
 
     const payload = {
-      name: form.name,
-      phone: form.phone,
-      house: form.house,
-      street: form.street,
-      city: form.city,
-      state: form.state || "Telangana",
-      pincode: form.pincode,
-      landmark: form.landmark,
-      lat: form.lat,
-      lng: form.lng,
-      is_default: form.is_default,
+      ...form,
+      user_id: user.id,
     };
 
     const url = editingId
       ? `${API}/addresses/${editingId}`
-      : `${API}/addresses`;
+      : `${API}/addresses/`;
 
     const method = editingId ? "PUT" : "POST";
 

@@ -1,66 +1,54 @@
-import base64
 import os
+import base64
+from datetime import datetime, timezone
 import resend
 from config import settings
+from motor.motor_asyncio import AsyncIOMotorClient
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 INVOICE_DIR = os.path.join(BASE_DIR, "invoices")
+db = AsyncIOMotorClient(settings.MONGODB_URL)[settings.DATABASE_NAME]
 
 
-def send_email(to: str, subject: str, text: str, html: str | None = None, attachments: list | None = None) -> bool:
-    if not settings.RESEND_API_KEY or not settings.RESEND_FROM or not to:
-        print("[email] not configured or recipient missing")
-        return False
+def _log_email(to: str, subject: str, status: str, error: str = ""):
     try:
-        resend.api_key = settings.RESEND_API_KEY
-        payload = {"from": settings.RESEND_FROM, "to": [to], "subject": subject, "text": text}
-        if html:
-            payload["html"] = html
-        if attachments:
-            payload["attachments"] = attachments
-        resend.Emails.send(payload)
-        return True
+        import asyncio
+        asyncio.create_task(db.email_logs.insert_one({
+            "to": to,
+            "subject": subject,
+            "status": status,
+            "error": error,
+            "created_at": datetime.now(timezone.utc),
+        }))
     except Exception as exc:
-        print("[email] error:", exc)
-        return False
-
-
-def _attachments_from_pdfs(pdfs: dict) -> list:
-    attachments = []
-    for file_name in pdfs.values():
-        safe_name = os.path.basename(str(file_name))
-        file_path = os.path.join(INVOICE_DIR, safe_name)
-        if os.path.isfile(file_path):
-            with open(file_path, "rb") as fh:
-                attachments.append({"filename": safe_name, "content": base64.b64encode(fh.read()).decode("ascii")})
-    return attachments
+        print("[email:log-error]", exc)
 
 
 def send_order_email_with_pdfs(to: str, customer_name: str, order_number: str, total: int, items: list, address: str, payment_method: str, payment_status: str, pdfs: dict) -> bool:
-    items_html = "".join(f"<li>{i.get('name') or i.get('product_id') or 'Item'} × {i.get('quantity', 1)} - ₹{i.get('price', 0)}</li>" for i in items)
-    text = (
-        f"Hi {customer_name},\n\nThank you for ordering from Amma Home Foods.\n\n"
-        f"Order ID: {order_number}\nPayment: {payment_method.upper()}\nStatus: {payment_status}\nTotal: ₹{total}\nAddress: {address}\n\n"
-        "Your order summary and invoice are attached."
-    )
-    html = f"""
-    <div style=\"font-family:Arial,sans-serif;background:#f4f5f1;padding:24px\">
-      <div style=\"max-width:620px;margin:auto;background:#fff;padding:28px;border-radius:16px\">
-        <h1>AMMA HOME FOODS</h1><p>Hi {customer_name},</p>
-        <h2>Thank you for your order</h2><hr>
-        <p><b>Order ID:</b> {order_number}</p><p><b>Payment:</b> {payment_method.upper()}</p>
-        <p><b>Status:</b> {payment_status}</p><p><b>Total:</b> ₹{total}</p><p><b>Address:</b> {address}</p>
-        <h3>Ordered Items</h3><ul>{items_html}</ul>
-        <p>Your Order Summary and Invoice PDFs are attached.</p>
-      </div>
-    </div>
-    """
-    return send_email(to, f"Your Amma Home Foods order {order_number}", text, html, _attachments_from_pdfs(pdfs))
-
-
-def send_status_email(to: str, customer_name: str, order_number: str, status: str) -> bool:
-    return send_email(
-        to,
-        f"Order {order_number} update - Amma Home Foods",
-        f"Hi {customer_name},\n\nYour order {order_number} is now {status}.\n\nAmma Home Foods",
-    )
+    subject = f"Your Amma Home Foods order {order_number}"
+    try:
+        if not settings.RESEND_API_KEY or not settings.RESEND_FROM or not to:
+            print("[email:stub] not configured")
+            return False
+        resend.api_key = settings.RESEND_API_KEY
+        items_html = "".join(f"<li>{i.get('name') or i.get('product_id')} × {i.get('quantity', 1)} - ₹{i.get('price', 0)}</li>" for i in items)
+        attachments = []
+        for file_name in (pdfs or {}).values():
+            file_path = os.path.join(INVOICE_DIR, file_name)
+            if os.path.exists(file_path):
+                with open(file_path, "rb") as f:
+                    attachments.append({"filename": file_name, "content": base64.b64encode(f.read()).decode("utf-8")})
+        resend.Emails.send({
+            "from": settings.RESEND_FROM,
+            "to": [to],
+            "subject": subject,
+            "html": f"""<div style='background:#d8d8d8;padding:30px;font-family:Arial'><div style='background:#fff;max-width:540px;margin:auto;padding:40px'><h1>AMMA HOME FOODS</h1><p>Hi {customer_name},</p><h2>Thank you for ordering from Amma Home Foods</h2><hr/><p><b>ORDER ID:</b> {order_number}</p><p><b>Payment:</b> {payment_method.upper()}</p><p><b>Status:</b> {payment_status}</p><p><b>Total:</b> ₹{total}</p><p><b>Address:</b> {address}</p><h3>Ordered Items</h3><ul>{items_html}</ul><p>Order Summary and Invoice are attached.</p></div></div>""",
+            "attachments": attachments,
+        })
+        _log_email(to, subject, "sent")
+        print("[email:sent]", to)
+        return True
+    except Exception as exc:
+        _log_email(to, subject, "failed", str(exc))
+        print("[email:error]", exc)
+        return False

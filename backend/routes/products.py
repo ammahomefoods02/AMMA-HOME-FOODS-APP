@@ -19,6 +19,10 @@ db = AsyncIOMotorClient(
 
 def serialize_product(product: dict) -> dict:
     product["_id"] = str(product["_id"])
+    if not product.get("variants") and isinstance(product.get("prices"), list):
+        product["variants"] = product["prices"]
+    if not product.get("prices") and isinstance(product.get("variants"), list):
+        product["prices"] = product["variants"]
     return product
 
 

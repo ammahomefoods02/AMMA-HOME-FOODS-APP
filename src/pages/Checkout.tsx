@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -198,7 +198,7 @@ export default function Checkout() {
 
       try {
         const response = await fetch(
-          `${apiUrl}/addresses`,
+          `${apiUrl}/addresses/${user.id}`,
           { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
         );
 
@@ -289,12 +289,11 @@ export default function Checkout() {
 
     try {
       const response = await fetch(
-        `${apiUrl}/addresses`,
+        `${apiUrl}/addresses/`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
           },
           body: JSON.stringify({
             user_id: user.id,
@@ -498,7 +497,6 @@ export default function Checkout() {
               phone: user.phone,
               address: fullAddress,
               city,
-              state: "Telangana",
               pincode,
             },
 
@@ -571,7 +569,10 @@ export default function Checkout() {
               "",
 
             amount:
-              Number(data.total_amount || 0) * 100,
+              Number(
+                data.amount ??
+                  totalPrice * 100
+              ),
 
             currency:
               data.currency ||
