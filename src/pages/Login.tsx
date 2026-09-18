@@ -1,5 +1,5 @@
 import logo from "@/assets/logo.jpg";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -11,13 +11,22 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
 import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
+const API = (
+  import.meta.env.VITE_API_URL || "http://localhost:8000/api"
+).replace(/\/$/, "");
+
+const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
 export default function Login() {
   const navigate = useNavigate();
+
   const { login, googleLogin } = useAuth();
   const { toast } = useToast();
 
@@ -25,47 +34,37 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    setLoading(true);
-
+  const completeGoogleLogin = async (idToken: string) => {
     try {
-      const success = await login(email, password);
+      setLoading(true);
 
-      if (success) {
-        toast({ title: "Welcome to Amma Home Foods!" });
-        navigate("/home");
-      } else {
-        toast({
-          title: "Invalid credentials",
-          description: "Check your email and password",
-          variant: "destructive",
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    try {
-      const result = await GoogleSignIn.signIn();
-
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/google`, {
+      const res = await fetch(`${API}/auth/google`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          credential: result.idToken,
+          credential: idToken,
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        throw new Error("Backend Google login failed");
+        throw new Error(
+          data?.detail ||
+            data?.message ||
+            "Backend Google login failed."
+        );
       }
 
-      const data = await res.json();
+      if (!data?.access_token || !data?.user) {
+        throw new Error(
+          "Invalid response received from the server."
+        );
+      }
 
       const loggedUser = {
         id: data.user.id,
@@ -87,28 +86,212 @@ export default function Login() {
         })
       );
 
-      localStorage.setItem("token", data.access_token);
+      localStorage.setItem(
+        "token",
+        data.access_token
+      );
 
       googleLogin(loggedUser);
 
-      toast({ title: "Google login successful" });
-
-      setTimeout(() => {
-        navigate("/home", { replace: true });
-      }, 100);
-    } catch (err) {
-      console.error(err);
-
       toast({
-        title: "Google Login Failed",
-        variant: "destructive",
+        title: "Google login successful",
       });
+
+      navigate("/home", {
+        replace: true,
+      });
+    } catch (error: unknown) {
+  console.error(
+    "Google backend login failed:",
+    error
+  );
+
+  toast({
+    title: "Google Login Failed",
+    description:
+      error instanceof Error
+        ? error.message
+        : "Unable to sign in with Google.",
+    variant: "destructive",
+  });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const initializeGoogle = async () => {
+      try {
+        if (!GOOGLE_CLIENT_ID) {
+          console.error(
+            "VITE_GOOGLE_CLIENT_ID is missing"
+          );
+          return;
+        }
+
+        if (Capacitor.getPlatform() === "web") {
+          await GoogleSignIn.initialize({
+            clientId: GOOGLE_CLIENT_ID,
+            redirectUrl: `${window.location.origin}/login`,
+          });
+
+          setGoogleReady(true);
+
+          const params =
+            new URLSearchParams(
+              window.location.search
+            );
+
+          const hasGoogleCallback =
+            params.has("code") ||
+            params.has("error");
+
+          if (hasGoogleCallback) {
+            const result =
+              await GoogleSignIn.handleRedirectCallback();
+
+            if (result?.idToken) {
+              await completeGoogleLogin(
+                result.idToken
+              );
+            }
+          }
+        } else {
+          await GoogleSignIn.initialize({
+            clientId: GOOGLE_CLIENT_ID,
+          });
+
+          setGoogleReady(true);
+        }
+      } catch (error) {
+        console.error(
+          "Google Sign-In initialization failed:",
+          error
+        );
+
+        setGoogleReady(false);
+      }
+    };
+
+    initializeGoogle();
+  }, []);
+
+  const handleLogin = async (
+    e: React.FormEvent
+  ) => {
+    e.preventDefault();
+
+    if (loading) {
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const success = await login(
+        email,
+        password
+      );
+
+      if (success) {
+        toast({
+          title: "Welcome to Amma Home Foods!",
+        });
+
+        navigate("/home");
+      } else {
+        toast({
+          title: "Invalid credentials",
+          description:
+            "Check your email and password",
+          variant: "destructive",
+        });
+      }
+    } catch (error: unknown) {
+  console.error(
+    "Password login failed:",
+    error
+  );
+
+  toast({
+    title: "Login Failed",
+    description:
+      error instanceof Error
+        ? error.message
+        : "Unable to sign in.",
+    variant: "destructive",
+  });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    if (!googleReady) {
+      toast({
+        title: "Please wait",
+        description:
+          "Google Sign-In is still initializing.",
+      });
+
+      return;
+    }
+
+    if (loading) {
+      return;
+    }
+
+    try {
+      if (Capacitor.getPlatform() === "web") {
+        await GoogleSignIn.signIn();
+        return;
+      }
+
+      setLoading(true);
+
+      const result =
+        await GoogleSignIn.signIn();
+
+      if (!result?.idToken) {
+        throw new Error(
+          "Google did not return an ID token."
+        );
+      }
+
+      await completeGoogleLogin(
+        result.idToken
+      );
+    } catch (error: unknown) {
+  console.error(
+    "Google Sign-In failed:",
+    error
+  );
+
+  if (
+    Capacitor.getPlatform() !== "web"
+  ) {
+    toast({
+      title: "Google Login Failed",
+      description:
+        error instanceof Error
+          ? error.message
+          : "Google Sign-In was cancelled or failed.",
+      variant: "destructive",
+    });
+  }
+    } finally {
+      if (
+        Capacitor.getPlatform() !== "web"
+      ) {
+        setLoading(false);
+      }
     }
   };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#f8f7f1] px-4 pb-10 pt-5 safe-top">
       <div className="pointer-events-none absolute -left-24 top-28 h-72 w-72 rounded-full bg-[#dcebdd]/70 blur-3xl" />
+
       <div className="pointer-events-none absolute -right-24 bottom-20 h-72 w-72 rounded-full bg-[#f0dfb8]/55 blur-3xl" />
 
       <div className="relative z-10 mx-auto w-full max-w-md">
@@ -131,7 +314,11 @@ export default function Login() {
 
             <motion.img
               animate={{ y: [0, -4, 0] }}
-              transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+              transition={{
+                duration: 3.2,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
               src={logo}
               alt="Amma Home Foods"
               className="mx-auto h-20 w-20 rounded-[1.5rem] border border-white/15 object-cover shadow-xl"
@@ -151,7 +338,10 @@ export default function Login() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-5 sm:p-6">
+          <form
+            onSubmit={handleLogin}
+            className="p-5 sm:p-6"
+          >
             <div className="space-y-4">
               <div>
                 <label className="text-[11px] font-semibold text-[#536159]">
@@ -165,7 +355,9 @@ export default function Login() {
                     type="email"
                     placeholder="your@email.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) =>
+                      setEmail(e.target.value)
+                    }
                     required
                     className="min-h-[54px] w-full bg-transparent text-sm text-[#293a30] outline-none"
                   />
@@ -181,17 +373,27 @@ export default function Login() {
                   <LockKeyhole className="h-4 w-4 text-[#39764d]" />
 
                   <input
-                    type={showPw ? "text" : "password"}
+                    type={
+                      showPw
+                        ? "text"
+                        : "password"
+                    }
                     placeholder="Enter your password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) =>
+                      setPassword(e.target.value)
+                    }
                     required
                     className="min-h-[54px] w-full bg-transparent text-sm text-[#293a30] outline-none"
                   />
 
                   <button
                     type="button"
-                    onClick={() => setShowPw((value) => !value)}
+                    onClick={() =>
+                      setShowPw(
+                        (value) => !value
+                      )
+                    }
                     className="text-[#758078]"
                   >
                     {showPw ? (
@@ -218,28 +420,40 @@ export default function Login() {
                 disabled={loading}
                 className="flex min-h-[54px] w-full items-center justify-center rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-60"
               >
-                {loading ? "Signing in..." : "Login"}
+                {loading
+                  ? "Signing in..."
+                  : "Login"}
               </motion.button>
 
               <div className="flex items-center gap-3">
                 <div className="h-px flex-1 bg-[#e3e7e2]" />
+
                 <span className="text-[9px] font-semibold uppercase tracking-wider text-[#8a938c]">
                   Or
                 </span>
+
                 <div className="h-px flex-1 bg-[#e3e7e2]" />
               </div>
 
               <button
                 type="button"
                 onClick={handleGoogleLogin}
-                className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-[#dfe5de] bg-white text-sm font-semibold text-[#39483f]"
+                disabled={
+                  loading || !googleReady
+                }
+                className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-[#dfe5de] bg-white text-sm font-semibold text-[#39483f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Continue with Google
+                {!googleReady
+                  ? "Loading Google..."
+                  : "Continue with Google"}
               </button>
 
               <p className="text-center text-xs text-[#7e8881]">
                 Don&apos;t have an account?{" "}
-                <Link to="/signup" className="font-bold text-[#39764d]">
+                <Link
+                  to="/signup"
+                  className="font-bold text-[#39764d]"
+                >
                   Sign Up
                 </Link>
               </p>
@@ -255,4 +469,3 @@ export default function Login() {
     </div>
   );
 }
-
