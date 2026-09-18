@@ -23,6 +23,48 @@ def _log_email(to: str, subject: str, status: str, error: str = ""):
     except Exception as exc:
         print("[email:log-error]", exc)
 
+def send_email(to: str, subject: str, message: str) -> bool:
+    try:
+        if not settings.RESEND_API_KEY or not settings.RESEND_FROM or not to:
+            print("[email:stub] not configured")
+            return False
+
+        resend.api_key = settings.RESEND_API_KEY
+
+        html_message = (
+            message
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\n", "<br>")
+        )
+
+        resend.Emails.send({
+            "from": settings.RESEND_FROM,
+            "to": [to],
+            "subject": subject,
+            "html": f"""
+                <div style="background:#d8d8d8;padding:30px;font-family:Arial,sans-serif">
+                    <div style="background:#fff;max-width:540px;margin:auto;padding:40px">
+                        <h1>AMMA HOME FOODS</h1>
+                        <hr>
+                        <p>{html_message}</p>
+                        <br>
+                        <p>Thank you,<br>
+                        <b>Amma Home Foods</b></p>
+                    </div>
+                </div>
+            """,
+        })
+
+        _log_email(to, subject, "sent")
+        print("[email:sent]", to)
+        return True
+
+    except Exception as exc:
+        _log_email(to, subject, "failed", str(exc))
+        print("[email:error]", exc)
+        return False
 
 def send_order_email_with_pdfs(to: str, customer_name: str, order_number: str, total: int, items: list, address: str, payment_method: str, payment_status: str, pdfs: dict) -> bool:
     subject = f"Your Amma Home Foods order {order_number}"
