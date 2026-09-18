@@ -28,33 +28,40 @@ def oid(value: str):
     return ObjectId(value)
 
 
-def jsonable(doc: dict):
-    if not doc:
-        return doc
-    if "_id" in doc:
-        doc["_id"] = str(doc["_id"])
-    return doc
+def jsonable(value):
+    if isinstance(value, ObjectId):
+        return str(value)
+
+    if isinstance(value, dict):
+        return {
+            str(key): jsonable(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, list):
+        return [jsonable(item) for item in value]
+
+    return value
 
 
 def normalize_order(o: dict):
     shipping = o.get("shipping") or {}
-    return {
-        **o,
-        "_id": str(o.get("_id")),
-        "order_number": o.get("order_number") or o.get("order_id") or str(o.get("_id")),
-        "customer_name": o.get("customer_name") or o.get("name") or shipping.get("name") or "Customer",
-        "name": o.get("name") or o.get("customer_name") or shipping.get("name") or "Customer",
-        "email": o.get("email") or "",
-        "phone": o.get("phone") or shipping.get("phone") or "",
-        "total_amount": float(o.get("total_amount") or o.get("total") or 0),
-        "payment_method": o.get("payment_method") or o.get("payment") or "cod",
-        "payment_status": o.get("payment_status") or "pending",
-        "status": o.get("status") or "pending",
-        "created_at": o.get("created_at") or o.get("createdAt") or o.get("date"),
-        "shipping": shipping,
-        "items": o.get("items") or [],
-    }
-
+    return jsonable({
+    **o,
+    "_id": str(o.get("_id")),
+    "order_number": o.get("order_number") or o.get("order_id") or str(o.get("_id")),
+    "customer_name": o.get("customer_name") or o.get("name") or shipping.get("name") or "Customer",
+    "name": o.get("name") or o.get("customer_name") or shipping.get("name") or "Customer",
+    "email": o.get("email") or "",
+    "phone": o.get("phone") or shipping.get("phone") or "",
+    "total_amount": float(o.get("total_amount") or o.get("total") or 0),
+    "payment_method": o.get("payment_method") or o.get("payment") or "cod",
+    "payment_status": o.get("payment_status") or "pending",
+    "status": o.get("status") or "pending",
+    "created_at": o.get("created_at") or o.get("createdAt") or o.get("date"),
+    "shipping": shipping,
+    "items": o.get("items") or [],
+})
 
 @router.get("/stats")
 async def stats(admin: dict = Depends(get_admin_user)):
