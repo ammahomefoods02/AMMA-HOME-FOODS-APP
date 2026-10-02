@@ -151,6 +151,15 @@ export default function App() {
 />
 
 <Route
+  path="/admin"
+  element={
+    <ProtectedRoute>
+      <Admin />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
   path="/ops-admin-7k9x"
   element={
     <ProtectedRoute>
