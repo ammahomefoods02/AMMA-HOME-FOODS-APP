@@ -59,27 +59,112 @@ export default function Login() {
             "Backend Google login failed."
         );
       }
-
+      // Website Admin Google login may require the same 2FA
+      // challenge used by normal Website Admin login.
       const token = data?.token || data?.access_token;
-const rawUser = data?.user;
 
-if (!token || !rawUser) {
-  console.error("Invalid Google login response:", data);
-  throw new Error(
-    "Invalid response received from the server."
-  );
-}
+      if (data?.requires_2fa && data?.challenge_token) {
+        const code = window.prompt(
+          "Enter the 6-digit Admin Authenticator code:"
+        );
 
-const loggedUser = {
-  id: rawUser._id || rawUser.id,
-  full_name: rawUser.name || rawUser.full_name || "",
-  email: rawUser.email || "",
-  phone: rawUser.phone || "",
-  is_admin:
-    rawUser.role === "admin" ||
-    rawUser.is_admin === true,
-  access_token: token,
-};
+        if (!code || !/^\d{6}$/.test(code.trim())) {
+          throw new Error(
+            "Admin 2FA verification is required."
+          );
+        }
+
+        const verifyRes = await fetch(
+          `${API}/auth/admin/2fa/verify`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              challenge_token: data.challenge_token,
+              code: code.trim(),
+            }),
+          }
+        );
+
+        const verifyData =
+          await verifyRes.json().catch(() => ({}));
+
+        if (!verifyRes.ok || !verifyData?.token || !verifyData?.user) {
+          throw new Error(
+            verifyData?.detail ||
+              verifyData?.message ||
+              "Admin 2FA verification failed."
+          );
+        }
+
+        const adminUser = verifyData.user;
+
+        const loggedUser = {
+          id: adminUser._id || adminUser.id,
+          full_name:
+            adminUser.name ||
+            adminUser.full_name ||
+            "",
+          email: adminUser.email || "",
+          phone: adminUser.phone || "",
+          is_admin:
+            adminUser.role === "admin" ||
+            adminUser.is_admin === true,
+          access_token: verifyData.token,
+        };
+
+        localStorage.setItem(
+          "amma-user",
+          JSON.stringify({
+            id: loggedUser.id,
+            name: loggedUser.full_name,
+            email: loggedUser.email,
+            phone: loggedUser.phone,
+            isAdmin: loggedUser.is_admin,
+          })
+        );
+
+        localStorage.setItem(
+          "token",
+          verifyData.token
+        );
+
+        googleLogin(loggedUser);
+
+        toast({
+          title: "Admin Google login successful",
+        });
+
+        navigate("/admin", {
+          replace: true,
+        });
+
+        return;
+      }
+
+      if (!token || !data?.user) {
+        throw new Error(
+          "Invalid response received from the server."
+        );
+      }
+
+      const rawUser = data.user;
+
+      const loggedUser = {
+        id: rawUser._id || rawUser.id,
+        full_name:
+          rawUser.name ||
+          rawUser.full_name ||
+          "",
+        email: rawUser.email || "",
+        phone: rawUser.phone || "",
+        is_admin:
+          rawUser.role === "admin" ||
+          rawUser.is_admin === true,
+        access_token: token,
+      };
 
 if (!loggedUser.id || !loggedUser.email) {
   console.error(
@@ -479,3 +564,4 @@ if (hasGoogleCallback) {
     </div>
   );
 }
+
