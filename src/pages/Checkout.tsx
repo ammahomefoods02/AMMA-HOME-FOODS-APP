@@ -198,7 +198,7 @@ export default function Checkout() {
 
       try {
         const response = await fetch(
-          `${apiUrl}/addresses/${user.id}`,
+          `${apiUrl}/addresses`,
           { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
         );
 
@@ -1549,6 +1549,7 @@ export default function Checkout() {
     </div>
   );
 }
+
 
 
 

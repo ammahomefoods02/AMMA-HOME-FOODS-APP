@@ -1,4 +1,4 @@
-import React, {
+﻿import React, {
   createContext,
   useCallback,
   useContext,
@@ -439,9 +439,9 @@ export const AuthProvider: React.FC<{
    * FETCH ORDERS FROM FASTAPI
    * ------------------------------------------------
    *
-   * FastAPI:
+   * Website API:
    *
-   * GET /orders
+   * GET /orders/mine
    *
    * Backend uses:
    *
@@ -470,7 +470,7 @@ export const AuthProvider: React.FC<{
 
         const response =
           await fetch(
-            `${apiUrl}/orders`,
+            `${apiUrl}/orders/mine`,
             {
               method: "GET",
 
@@ -1041,3 +1041,5 @@ export function useAuth() {
 
   return context;
 }
+
+

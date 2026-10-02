@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -64,10 +64,10 @@ export default function SavedAddresses() {
     if (!user?.id) return;
 
     const token = localStorage.getItem("token");
-    const res = await fetch(`${API}/addresses/${user.id}`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`${API}/addresses`, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json();
 
-    setAddresses(data.addresses || []);
+    setAddresses(Array.isArray(data) ? data : []);
   };
 
   useEffect(() => {
@@ -516,3 +516,5 @@ export default function SavedAddresses() {
     </div>
   );
 }
+
+
