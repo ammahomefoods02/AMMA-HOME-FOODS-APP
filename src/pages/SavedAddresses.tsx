@@ -23,8 +23,7 @@ type Address = {
   user_id: string;
   name: string;
   phone: string;
-  house: string;
-  street: string;
+  address: string;
   city: string;
   state: string;
   pincode: string;
@@ -38,8 +37,7 @@ const emptyAddress: Address = {
   user_id: "",
   name: "",
   phone: "",
-  house: "",
-  street: "",
+  address: "",
   city: "",
   state: "",
   pincode: "",
@@ -305,19 +303,10 @@ export default function SavedAddresses() {
 
             <input
               className={inputClass}
-              placeholder="House / Flat No"
-              value={form.house}
+              placeholder="Full Address"
+              value={form.address}
               onChange={(e) =>
-                setForm({ ...form, house: e.target.value })
-              }
-            />
-
-            <input
-              className={inputClass}
-              placeholder="Street / Area"
-              value={form.street}
-              onChange={(e) =>
-                setForm({ ...form, street: e.target.value })
+                setForm({ ...form, address: e.target.value })
               }
             />
 
@@ -469,7 +458,7 @@ export default function SavedAddresses() {
                       </p>
 
                       <p className="mt-3 text-xs leading-5 text-[#67736b]">
-                        {address.house}, {address.street}, {address.city},{" "}
+                        {address.address}, {address.city},{" "}
                         {address.state} - {address.pincode}
                       </p>
 
@@ -516,5 +505,7 @@ export default function SavedAddresses() {
     </div>
   );
 }
+
+
 
 
