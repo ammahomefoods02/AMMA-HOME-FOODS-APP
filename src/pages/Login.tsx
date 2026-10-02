@@ -60,36 +60,49 @@ export default function Login() {
         );
       }
 
-      if (!data?.access_token || !data?.user) {
-        throw new Error(
-          "Invalid response received from the server."
-        );
-      }
+      const token = data?.token || data?.access_token;
+const rawUser = data?.user;
 
-      const loggedUser = {
-        id: data.user.id,
-        full_name: data.user.full_name,
-        email: data.user.email,
-        phone: data.user.phone || "",
-        is_admin: data.user.is_admin,
-        access_token: data.access_token,
-      };
+if (!token || !rawUser) {
+  console.error("Invalid Google login response:", data);
+  throw new Error(
+    "Invalid response received from the server."
+  );
+}
 
-      localStorage.setItem(
-        "amma-user",
-        JSON.stringify({
-          id: loggedUser.id,
-          name: loggedUser.full_name,
-          email: loggedUser.email,
-          phone: loggedUser.phone,
-          isAdmin: loggedUser.is_admin,
-        })
-      );
+const loggedUser = {
+  id: rawUser._id || rawUser.id,
+  full_name: rawUser.name || rawUser.full_name || "",
+  email: rawUser.email || "",
+  phone: rawUser.phone || "",
+  is_admin:
+    rawUser.role === "admin" ||
+    rawUser.is_admin === true,
+  access_token: token,
+};
 
-      localStorage.setItem(
-        "token",
-        data.access_token
-      );
+if (!loggedUser.id || !loggedUser.email) {
+  console.error(
+    "Google login returned incomplete user:",
+    rawUser
+  );
+  throw new Error(
+    "Google account information is incomplete."
+  );
+}
+
+localStorage.setItem(
+  "amma-user",
+  JSON.stringify({
+    id: loggedUser.id,
+    name: loggedUser.full_name,
+    email: loggedUser.email,
+    phone: loggedUser.phone,
+    isAdmin: loggedUser.is_admin,
+  })
+);
+
+localStorage.setItem("token", token);
 
       googleLogin(loggedUser);
 
