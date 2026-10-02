@@ -102,7 +102,7 @@ export default function SplashScreen({
             transition={{ duration: 2, repeat: Infinity }}
             className="absolute -right-3 -top-3 text-xl"
           >
-            âœ¨
+            ✨
           </motion.div>
         </motion.div>
 
@@ -114,7 +114,7 @@ export default function SplashScreen({
           className="mt-7"
         >
           <p className="text-[10px] font-semibold uppercase tracking-[0.36em] text-[#e1c26f]">
-            Pure â€¢ Fresh â€¢ Homemade
+            Pure • Fresh • Homemade
           </p>
 
           <h1 className="mt-3 font-display text-[34px] font-bold tracking-[0.04em] text-white">
@@ -162,10 +162,12 @@ export default function SplashScreen({
         className="safe-bottom absolute bottom-6 left-0 right-0 z-10 text-center"
       >
         <p className="text-[8px] uppercase tracking-[0.24em] text-white/35">
-          Authentic Taste â€¢ Pure Love
+          Authentic Taste • Pure Love
         </p>
       </motion.div>
     </div>
   );
 }
+
+
 

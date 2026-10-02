@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
 
 import {
   ArrowUp,
@@ -540,3 +540,4 @@ const Footer = () => {
 };
 
 export default Footer;
+

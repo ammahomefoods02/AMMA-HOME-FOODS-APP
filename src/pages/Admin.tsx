@@ -1,126 +1,2696 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Navigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  Activity, Boxes, CheckCircle2, Clock3, FileText, IndianRupee, LogOut,
-  Mail, MapPin, MessageSquare, Package, RefreshCw, Search, Settings,
-  ShieldCheck, ShoppingBag, Truck, UserRound, Users, XCircle, KeyRound,
-  UserPlus, Monitor, Sparkles, ChevronRight
+  Search, Truck, ChevronRight, MapPinned, Mail, ShieldCheck, LogOut, LayoutDashboard,
+  Boxes, Users, RefreshCw, ArrowRight, TrendingUp, ShoppingBag, IndianRupee, UsersRound,
+  Clock3, CheckCircle2, Package, CircleAlert, CreditCard, Activity, Database, UserPlus,
+  KeyRound, MessagesSquare, Monitor, ChevronDown, Sparkles, X
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { API } from "@/lib/api";
+import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
+import "@/style.css";
 
-type Tab = "dashboard"|"orders"|"customers"|"addresses"|"products"|"delivery"|"campaigns"|"messages"|"emails"|"users"|"admins"|"sessions"|"password_otps"|"signup_otps";
+const api = async <T = any>(path: string, options: RequestInit = {}): Promise<T> => apiJson<T>(path, options);
+const apiBlob = async (path: string, options: RequestInit = {}): Promise<Blob> => {
+  const r = await apiFetch(path, options);
+  if (!r.ok) { const d = await r.json().catch(() => null); throw new Error(d?.detail || d?.message || `Request failed (${r.status})`); }
+  return r.blob();
+};
+const formatINR = (v: any) => `\u20B9${Number(v || 0).toLocaleString("en-IN")}`;
+const formatIST = (v: any) => { if (!v) return "\u2014"; const d = new Date(v); return Number.isNaN(d.getTime()) ? "\u2014" : d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }); };
 
-type AnyRecord = Record<string, any>;
+function AdminCollectionView({
+  title,
+  collection,
+  data,
+}: {
+  title: string;
+  collection: string;
+  data: any[];
+}) {
+  const [search, setSearch] = useState("");
 
-const nav = [
-  {group:"MAIN", items:[["dashboard","Dashboard",Activity],["orders","Orders",ShoppingBag],["customers","Customers",Users],["addresses","Addresses",MapPin]]},
-  {group:"CATALOGUE", items:[["products","Products",Boxes],["delivery","Delivery Settings",Truck]]},
-  {group:"MARKETING", items:[["campaigns","Festival Campaigns",Sparkles]]},
-  {group:"COMMUNICATION", items:[["messages","Messages",MessageSquare],["emails","Emails",Mail]]},
-  {group:"ACCOUNTS", items:[["users","Users",Users],["admins","Admins",ShieldCheck]]},
-  {group:"SYSTEM", items:[["sessions","Sessions",Monitor],["password_otps","Password OTPs",KeyRound],["signup_otps","Signup OTPs",UserPlus]]},
-] as const;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
 
-const statuses = ["pending","confirmed","processing","packed","ready_to_ship","shipped","out_for_delivery","delivered","cancelled","payment_failed","returned"];
+    if (!q) return data;
 
-function money(v:any){ return `â‚¹${Number(v||0).toLocaleString("en-IN")}`; }
-function date(v:any){ if(!v)return "â€”"; const d=new Date(v); return Number.isNaN(d.getTime())?"â€”":d.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}); }
-function pretty(v:any){ return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()); }
+    return data.filter((item) =>
+      JSON.stringify(item)
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [data, search]);
 
-export default function Admin(){
-  const navigate=useNavigate(); const {user,logout}=useAuth();
+  return (
+    <section className="accountcard admincollection">
+      <div className="sectionbar">
+        <div>
+          <span className="admin-eyebrow">
+            MONGODB COLLECTION
+          </span>
 
-  const [tab,setTab]=useState<Tab>("dashboard"); const [loading,setLoading]=useState(true); const [error,setError]=useState(""); const [refreshing,setRefreshing]=useState(false); const [query,setQuery]=useState("");
-  const [stats,setStats]=useState<AnyRecord>({}); const [orders,setOrders]=useState<AnyRecord[]>([]); const [products,setProducts]=useState<AnyRecord[]>([]); const [customers,setCustomers]=useState<AnyRecord[]>([]); const [rows,setRows]=useState<Record<string,AnyRecord[]>>({});
-  const [delivery,setDelivery]=useState({enabled:false,charge:0}); const [selected,setSelected]=useState<AnyRecord|null>(null); const [saving,setSaving]=useState(false);
+          <h2>{title}</h2>
 
-  const req=useCallback(async <T,>(path:string, options:RequestInit={}):Promise<T>=>{
-    const token=localStorage.getItem("token"); if(!token) throw new Error("Admin session expired. Please login again.");
-    const r=await fetch(`${API}${path}`,{...options,headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`,...(options.headers||{})}});
-    const text=await r.text(); let data:any=null; try{data=text?JSON.parse(text):null}catch{}
-    if(r.status===401||r.status===403) throw new Error(data?.detail||"Admin access denied.");
-    if(!r.ok) throw new Error(data?.detail||data?.message||`Request failed (${r.status})`);
-    return data as T;
-  },[API]);
+          <small>
+            {filtered.length} of {data.length} records
+            {" · "}
+            {collection}
+          </small>
+        </div>
 
-  const load=useCallback(async(quiet=false)=>{
-    quiet?setRefreshing(true):setLoading(true); setError("");
-    try{
-      const [s,o,p,c,d,...collections]=await Promise.all([
-        req<AnyRecord>("/admin/stats"),req<AnyRecord[]>("/admin/orders"),req<AnyRecord[]>("/admin/products"),req<AnyRecord[]>("/admin/customers"),req<AnyRecord>("/admin/delivery-settings"),
-        ...(["addresses","admins","messages","sessions","password_otps","signup_otps","users"] as const).map(x=>req<AnyRecord[]>(`/admin/collection/${x}`).catch(()=>[])),
-        req<AnyRecord[]>("/admin/email-logs").catch(()=>[])
+        <div className="adminfilters">
+          <input
+            type="search"
+            placeholder={`Search ${title.toLowerCase()}...`}
+            value={search}
+            onChange={(e) =>
+              setSearch(e.target.value)
+            }
+          />
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="empty">
+          No records found.
+        </div>
+      ) : (
+        <div className="admincollection-list">
+          {filtered.map((item, index) => (
+            <div
+              className="admincollection-record"
+              key={
+                item?._id ||
+                item?.id ||
+                `${collection}-${index}`
+              }
+            >
+              <div className="admincollection-record-head">
+                <span>
+                  RECORD #{index + 1}
+                </span>
+
+                {item?._id && (
+                  <code>
+                    {String(item._id)}
+                  </code>
+                )}
+              </div>
+
+              <div className="admincollection-fields">
+                {Object.entries(item).map(
+                  ([key, value]: [
+                    string,
+                    any
+                  ]) => {
+                    if (key === "_id") {
+                      return null;
+                    }
+
+                    let display = value;
+
+                    if (
+                      value !== null &&
+                      typeof value === "object"
+                    ) {
+                      try {
+                        display = JSON.stringify(
+                          value,
+                          null,
+                          2
+                        );
+                      } catch {
+                        display = String(value);
+                      }
+                    }
+
+                    return (
+                      <div
+                        className="admincollection-field"
+                        key={key}
+                      >
+                        <span>
+                          {key
+                            .replaceAll("_", " ")
+                            .replace(/\b\w/g, (c) =>
+                              c.toUpperCase()
+                            )}
+                        </span>
+
+                        <strong>
+                          {String(
+                            display ?? "—"
+                          )}
+                        </strong>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Admin() {
+  const { user, logout } = useAuth();
+
+  const [tab, setTab] = useState("dashboard");
+  const [mobileAdminOpen, setMobileAdminOpen] = useState(false);
+  const [stats, setStats] = useState<any>({});
+  const [orders, setOrders] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [emails, setEmails] = useState<any[]>([]);
+  const [deliverySettings, setDeliverySettings] = useState({
+  enabled: false,
+  charge: 0,
+});
+  const [adminCollections, setAdminCollections] = useState<Record<string, any[]>>({
+    addresses: [],
+    admins: [],
+    messages: [],
+    password_otps: [],
+    sessions: [],
+    signup_otps: [],
+    users: [],
+  });
+  const [selected, setSelected] = useState<any>(null);
+  const [customerSelected, setCustomerSelected] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+
+    try {
+      const [
+        s,
+        o,
+        p,
+        c,
+        e,
+        deliveryData,
+        addresses,
+        admins,
+        messages,
+        password_otps,
+        sessions,
+        signup_otps,
+        users,
+      ] = await Promise.all([
+        api("/admin/stats"),
+        api("/admin/orders"),
+        api("/admin/products"),
+        api("/admin/customers"),
+        api("/admin/email-logs"),
+        api("/admin/delivery-settings"),
+        api("/admin/collection/addresses"),
+        api("/admin/collection/admins"),
+        api("/admin/collection/messages"),
+        api("/admin/collection/password_otps"),
+        api("/admin/collection/sessions"),
+        api("/admin/collection/signup_otps"),
+        api("/admin/collection/users"),
       ]);
-      setStats(s||{}); setOrders(Array.isArray(o)?o:[]); setProducts(Array.isArray(p)?p:[]); setCustomers(Array.isArray(c)?c:[]); setDelivery({enabled:Boolean(d?.enabled),charge:Number(d?.charge||0)});
-      const names=["addresses","admins","messages","sessions","password_otps","signup_otps","users","emails"];
-      const map:Record<string,AnyRecord[]>={}; names.forEach((n,i)=>map[n]=Array.isArray(collections[i])?collections[i]:[]); setRows(map);
-    }catch(e){setError(e instanceof Error?e.message:"Unable to load admin data");}finally{setLoading(false);setRefreshing(false);}
-  },[req]);
 
-  useEffect(()=>{ if(!user){navigate("/login",{replace:true});return;} if(!user.isAdmin){navigate("/home",{replace:true});return;} void load(); },[user,navigate,load]);
-  useEffect(()=>{if(!user?.isAdmin)return;const t=window.setInterval(()=>void load(true),20000);return()=>window.clearInterval(t)},[user,load]);
+      setStats(s || {});
+      setOrders(Array.isArray(o) ? o : []);
+      setProducts(Array.isArray(p) ? p : []);
+      setCustomers(Array.isArray(c) ? c : []);
+      setEmails(Array.isArray(e) ? e : []);
+      setDeliverySettings({
+  enabled: Boolean(deliveryData?.enabled),
+  charge: Number(deliveryData?.charge || 0),
+});
+      setAdminCollections({
+        addresses: Array.isArray(addresses) ? addresses : [],
+        admins: Array.isArray(admins) ? admins : [],
+        messages: Array.isArray(messages) ? messages : [],
+        password_otps: Array.isArray(password_otps) ? password_otps : [],
+        sessions: Array.isArray(sessions) ? sessions : [],
+        signup_otps: Array.isArray(signup_otps) ? signup_otps : [],
+        users: Array.isArray(users) ? users : [],
+      });
+    } catch (error) {
+      console.error("Admin dashboard loading failed:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const updateStatus=async(id:string,status:string)=>{try{await req(`/admin/orders/${id}/status`,{method:"PUT",body:JSON.stringify({status})});await load(true);}catch(e){setError(e instanceof Error?e.message:"Status update failed")}};
-  const invoice=async(id:string)=>{try{const token=localStorage.getItem("token");const r=await fetch(`${API}/admin/orders/${id}/invoice`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error("Invoice unavailable");const b=await r.blob();const url=URL.createObjectURL(b);window.open(url,"_blank");setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){setError(e instanceof Error?e.message:"Invoice unavailable")}};
-  const ship=async(id:string)=>{try{await req(`/admin/orders/${id}/shiprocket`,{method:"POST"});await load(true)}catch(e){setError(e instanceof Error?e.message:"Shiprocket failed")}};
-  const cod=async(id:string)=>{try{await req(`/admin/orders/${id}/cod-collected`,{method:"POST"});await load(true)}catch(e){setError(e instanceof Error?e.message:"COD update failed")}};
-  const saveDelivery=async()=>{setSaving(true);try{await req("/admin/delivery-settings",{method:"PUT",body:JSON.stringify(delivery)});await load(true)}catch(e){setError(e instanceof Error?e.message:"Delivery settings failed")}finally{setSaving(false)}};
+  useEffect(() => {
+    if (user?.isAdmin) load();
+  }, [user]);
 
-  const filteredOrders=useMemo(()=>{const q=query.trim().toLowerCase();return q?orders.filter(o=>[o.order_number,o.name,o.email,o.phone,o.status,o.payment_status].some(v=>String(v||"").toLowerCase().includes(q))):orders},[orders,query]);
-  const filteredProducts=useMemo(()=>{const q=query.trim().toLowerCase();return q?products.filter(p=>[p.id,p.name,p.category].some(v=>String(v||"").toLowerCase().includes(q))):products},[products,query]);
+  useEffect(() => {
+    if (!user?.isAdmin) return;
 
-  if(!user||!user.isAdmin)return null;
-  const pending=orders.filter(o=>String(o.status)==="pending").length; const confirmed=orders.filter(o=>String(o.status)==="confirmed").length; const delivered=orders.filter(o=>String(o.status)==="delivered").length; const paid=orders.filter(o=>String(o.payment_status).toLowerCase()==="paid").length;
-  const logoutAdmin=()=>{logout();navigate("/",{replace:true})};
-  const activeCollection=tab in rows ? rows[tab] || [] : [];
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [user]);
 
-  return <div className="min-h-screen bg-[#f7f5ee] text-[#26382e]">
-    <header className="sticky top-0 z-30 border-b border-[#e6e3d8] bg-[#f7f5ee]/95 backdrop-blur px-4 py-3 md:px-6">
-      <div className="mx-auto flex max-w-7xl items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#205d3c] text-white"><ShieldCheck className="h-5 w-5"/></div><div><p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#7d887f]">Amma Home Foods</p><h1 className="font-display text-xl font-bold">Admin Control Center</h1></div><div className="ml-auto flex gap-2"><button onClick={()=>void load(true)} className="rounded-xl border bg-white p-2.5" title="Refresh"><RefreshCw className={`h-4 w-4 ${refreshing?"animate-spin":""}`}/></button><button onClick={logoutAdmin} className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-xs font-bold"><LogOut className="h-4 w-4"/>Logout</button></div></div>
+  if (!user) return <Navigate to="/login" />;
+  if (!user.isAdmin) return <Navigate to="/home" />;
+
+  const change = async (id: string, status: string) => {
+    await api(`/admin/orders/${id}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+    await load();
+  };
+
+  const visible = orders.filter(
+    (o) =>
+      (filter === "all" || o.status === filter) &&
+      (query === "" ||
+        `${o.order_number} ${o.customer_name} ${o.email} ${o.phone}`
+          .toLowerCase()
+          .includes(query.toLowerCase())),
+  );
+
+  const pendingOrders = orders.filter(
+    (o) => o.status === "pending",
+  ).length;
+
+  const statusLabels: [string, string][] = [
+    ["all", "All"],
+    ["pending", "Pending"],
+    ["confirmed", "Confirmed"],
+    ["processing", "Processing"],
+    ["packed", "Packed"],
+    ["ready_to_ship", "Ready to Ship"],
+    ["shipped", "Shipped"],
+    ["out_for_delivery", "Out for Delivery"],
+    ["delivered", "Delivered"],
+    ["cancelled", "Cancelled"],
+    ["payment_failed", "Payment Failed"],
+    ["returned", "Returned"],
+  ];
+
+  const navGroups = [
+  {
+    title: "MAIN",
+    items: [
+      ["dashboard", "Dashboard", LayoutDashboard],
+      ["orders", "Orders", ShoppingBag],
+      ["customers", "Customers", UsersRound],
+      ["addresses", "Addresses", MapPinned],
+    ],
+  },
+  {
+  title: "CATALOGUE",
+  items: [
+    ["products", "Products", Boxes],
+    ["delivery", "Delivery Settings", Truck],
+  ],
+},
+  {
+    title: "MARKETING",
+    items: [
+      ["campaigns", "Festival Campaigns", Sparkles],
+    ],
+  },
+  {
+    title: "COMMUNICATION",
+    items: [
+      ["messages", "Messages", MessagesSquare],
+      ["emails", "Emails", Mail],
+    ],
+  },
+  {
+    title: "ACCOUNTS",
+    items: [
+      ["users", "Users", UsersRound],
+      ["admins", "Admins", ShieldCheck],
+    ],
+  },
+  {
+    title: "SYSTEM",
+    items: [
+      ["sessions", "Sessions", Monitor],
+      ["password_otps", "Password OTPs", KeyRound],
+      ["signup_otps", "Signup OTPs", UserPlus],
+    ],
+  },
+];
+
+  const collectionTabs: Record<
+    string,
+    { title: string; collection: string; data: any[] }
+  > = {
+    addresses: {
+      title: "Customer Addresses",
+      collection: "addresses",
+      data: adminCollections.addresses,
+    },
+    messages: {
+      title: "Customer Messages",
+      collection: "messages",
+      data: adminCollections.messages,
+    },
+    users: {
+      title: "Customer Accounts",
+      collection: "users",
+      data: adminCollections.users,
+    },
+    admins: {
+      title: "Admin Accounts",
+      collection: "admins",
+      data: adminCollections.admins,
+    },
+    sessions: {
+      title: "Active Sessions",
+      collection: "sessions",
+      data: adminCollections.sessions,
+    },
+    password_otps: {
+      title: "Password OTP Activity",
+      collection: "password_otps",
+      data: adminCollections.password_otps,
+    },
+    signup_otps: {
+      title: "Signup OTP Activity",
+      collection: "signup_otps",
+      data: adminCollections.signup_otps,
+    },
+  };
+
+  return (
+  <>
+    {/* ADMIN MOBILE TOP BAR */}
+    <header className="admin-mobile-header">
+      <div className="admin-mobile-brand">
+        <div className="admin-mobile-logo">
+          <img src="/logo.jpg" alt="Amma Home Foods" />
+        </div>
+
+        <div>
+          <strong>AMMA HOME FOODS</strong>
+          <small>ADMIN CONTROL CENTER</small>
+        </div>
+      </div>
+
+      <div className="admin-mobile-actions">
+        <button
+          type="button"
+          className="admin-mobile-menu-button"
+          onClick={() => setMobileAdminOpen((v) => !v)}
+          aria-expanded={mobileAdminOpen}
+        >
+          <LayoutDashboard size={17} />
+          <span>
+            {tab
+              .replaceAll("_", " ")
+              .replace(/\b\w/g, (c) => c.toUpperCase())}
+          </span>
+          <ChevronDown
+            size={15}
+            className={mobileAdminOpen ? "admin-chevron-open" : ""}
+          />
+        </button>
+
+        <button
+          type="button"
+          className="admin-mobile-logout"
+          onClick={logout}
+          aria-label="Logout"
+        >
+          <LogOut size={17} />
+        </button>
+      </div>
     </header>
-    <div className="mx-auto grid max-w-7xl md:grid-cols-[220px_1fr]">
-      <aside className="hidden min-h-[calc(100vh-70px)] border-r border-[#e6e3d8] p-4 md:block"><div className="sticky top-24 space-y-5">{nav.map(g=><div key={g.group}><p className="mb-2 px-3 text-[8px] font-bold tracking-[.2em] text-[#a0a69f]">{g.group}</p>{g.items.map(([id,label,Icon])=><button key={id} onClick={()=>{setTab(id as Tab);setQuery("")}} className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold ${tab===id?"bg-[#205d3c] text-white":"text-[#536159] hover:bg-white"}`}><Icon className="h-4 w-4"/>{label}</button>)}</div>)}</div></aside>
-      <main className="min-w-0 p-4 md:p-7">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#8c968e]">Live business overview</p><h2 className="mt-1 font-display text-3xl font-bold">{pretty(tab)}</h2></div>{tab!=="dashboard"&&<div className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2"><Search className="h-4 w-4 text-[#879088]"/><input className="w-40 bg-transparent text-xs outline-none md:w-64" placeholder={`Search ${pretty(tab)}...`} value={query} onChange={e=>setQuery(e.target.value)}/></div>}</div>
-        {error&&<div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-700"><XCircle className="mt-0.5 h-4 w-4 shrink-0"/><div>{error}</div><button className="ml-auto" onClick={()=>setError("")}>Ã—</button></div>}
-        {loading?<div className="rounded-3xl bg-white p-10 text-center text-sm text-[#7d887f]">Loading admin dataâ€¦</div>:tab==="dashboard"?<Dashboard stats={stats} orders={orders} onOrders={()=>setTab("orders")} onProducts={()=>setTab("products")} />:
-        tab==="orders"?<Orders orders={filteredOrders} onStatus={updateStatus} onInvoice={invoice} onShip={ship} onCod={cod} onSelect={setSelected}/>:tab==="products"?<Products products={filteredProducts} onReload={()=>void load(true)}/>:tab==="customers"?<Customers data={customers}/>:tab==="delivery"?<Delivery value={delivery} setValue={setDelivery} save={saveDelivery} saving={saving}/>:tab==="campaigns"?<CampaignStudio/>:tab in rows?<Collection title={pretty(tab)} data={activeCollection}/>:<Collection title={pretty(tab)} data={[]}/> }
-        {selected&&<OrderModal order={selected} close={()=>setSelected(null)} />}
-      </main>
+
+    <AnimatePresence>
+  {mobileAdminOpen && (
+    <>
+      <motion.div
+        className="admin-mobile-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={() => setMobileAdminOpen(false)}
+      />
+
+      <motion.div
+        className="admin-mobile-menu"
+        initial={{
+          opacity: 0,
+          y: -10,
+          scale: 0.98,
+        }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          scale: 1,
+        }}
+        exit={{
+          opacity: 0,
+          y: -10,
+          scale: 0.98,
+        }}
+      >
+        {/* HEADER */}
+        <div className="admin-mobile-menu-head">
+          <div>
+            <span>CONTROL CENTER</span>
+            <strong>Admin Navigation</strong>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileAdminOpen(false)}
+            aria-label="Close admin navigation"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* NAVIGATION GROUPS */}
+        <div className="admin-mobile-menu-grid">
+          {navGroups.map((group) => (
+            <div
+              className="admin-mobile-menu-group"
+              key={group.title}
+            >
+              <small>{group.title}</small>
+
+              {group.items.map(
+                ([value, label, Icon]: any) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={
+                      tab === value
+                        ? "active"
+                        : ""
+                    }
+                    onClick={() => {
+                      setTab(value);
+                      setMobileAdminOpen(false);
+                    }}
+                  >
+                    <Icon size={17} />
+
+                    <span>{label}</span>
+
+                    {value === "orders" &&
+                      pendingOrders > 0 && (
+                        <em>{pendingOrders}</em>
+                      )}
+                  </button>
+                )
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* LOGOUT */}
+        <button
+          type="button"
+          className="admin-mobile-menu-logout"
+          onClick={logout}
+        >
+          <LogOut size={17} />
+          Logout
+        </button>
+      </motion.div>
+    </>
+  )}
+</AnimatePresence>
+
+    <main className="admin">
+        <aside className="adminside">
+          <div className="admin-side-header">
+            <span>AMMA HOME FOODS</span>
+            <small>ADMIN CONTROL CENTER</small>
+          </div>
+
+         <nav className="admin-side-nav">
+
+  {navGroups.map((group) => (
+    <div
+      className="admin-nav-group"
+      key={group.title}
+    >
+
+      <div className="admin-nav-heading">
+        <span>{group.title}</span>
+      </div>
+
+
+      <div className="admin-nav-items">
+
+        {group.items.map(
+          ([value, label, Icon]: any) => {
+
+            const isActive = tab === value;
+
+            return (
+              <button
+                key={value}
+                type="button"
+                className={
+                  isActive
+                    ? "admin-nav-item active"
+                    : "admin-nav-item"
+                }
+                onClick={() => setTab(value)}
+              >
+
+                {/* Active indicator */}
+
+                <span className="admin-nav-active-bar" />
+
+
+                {/* Icon */}
+
+                <span className="admin-nav-icon">
+                  <Icon size={17} strokeWidth={1.8} />
+                </span>
+
+
+                {/* Label */}
+
+                <span className="admin-nav-label">
+                  {label}
+                </span>
+
+
+                {/* Pending orders */}
+
+                {value === "orders" &&
+                pendingOrders > 0 ? (
+                  <em className="admin-nav-badge">
+                    {pendingOrders}
+                  </em>
+                ) : null}
+
+
+                {/* Arrow */}
+
+                <ChevronRight
+                  className="admin-nav-arrow"
+                  size={14}
+                  strokeWidth={1.8}
+                />
+
+              </button>
+            );
+          }
+        )}
+
+      </div>
+
     </div>
-  </div>;
+  ))}
+
+</nav>
+        </aside>
+
+        <div className="adminmain">
+          <div className="admintop">
+            <div>
+              <span>CONTROL CENTER</span>
+              <h1>
+                {tab
+                  .replaceAll("_", " ")
+                  .replace(/\b\w/g, (c) => c.toUpperCase())}
+              </h1>
+              <small className="livebadge">
+                MongoDB connected · auto-refresh 20s
+              </small>
+            </div>
+
+            <div className="admin-top-actions">
+  <button
+    type="button"
+    onClick={load}
+    disabled={loading}
+    aria-label="Refresh dashboard"
+  >
+    <RefreshCw className={loading ? "spin" : ""} />
+  </button>
+
+  <button
+    type="button"
+    className="admin-logout-button"
+    onClick={logout}
+  >
+    <LogOut size={15} />
+    Logout
+  </button>
+</div>
+          </div>
+
+          {tab === "dashboard" && (
+  <div className="premium-dashboard">
+
+    {/* =====================================================
+        WELCOME / HERO
+        ===================================================== */}
+
+    <section className="dashboard-hero">
+
+      <div className="dashboard-hero-content">
+
+        <div className="dashboard-eyebrow">
+          <span className="dashboard-live-dot" />
+          LIVE BUSINESS OVERVIEW
+        </div>
+
+        <h2>
+          Good day, Admin.
+          <br />
+          <span>Here is your store performance.</span>
+        </h2>
+
+        <p>
+          Monitor orders, revenue, customers and fulfilment
+          from one central control center.
+        </p>
+
+        <div className="dashboard-hero-actions">
+
+          <button
+            type="button"
+            className="dashboard-primary-btn"
+            onClick={() => setTab("orders")}
+          >
+            <ShoppingBag size={17} />
+            View Orders
+            <ArrowRight size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="dashboard-secondary-btn"
+            onClick={() => setTab("products")}
+          >
+            <Boxes size={17} />
+            Manage Products
+          </button>
+
+        </div>
+
+      </div>
+
+      <div className="dashboard-hero-orb">
+        <div className="dashboard-orb-inner">
+          <LayoutDashboard size={42} />
+        </div>
+      </div>
+
+    </section>
+
+
+    {/* =====================================================
+        PRIMARY BUSINESS METRICS
+        ===================================================== */}
+
+    <section className="dashboard-section">
+
+      <div className="dashboard-section-heading">
+
+        <div>
+          <span>BUSINESS SNAPSHOT</span>
+          <h2>Today's Overview</h2>
+        </div>
+
+        <div className="dashboard-updated">
+          <Activity size={14} />
+          Live from MongoDB
+        </div>
+
+      </div>
+
+
+      <div className="dashboard-metric-grid">
+
+
+        {/* TOTAL ORDERS */}
+
+        <div className="dashboard-metric-card featured">
+
+          <div className="metric-top">
+
+            <div className="metric-icon">
+              <ShoppingBag size={20} />
+            </div>
+
+            <span className="metric-badge positive">
+              <TrendingUp size={12} />
+              Live
+            </span>
+
+          </div>
+
+          <div className="metric-value">
+            {stats.total_orders ?? 0}
+          </div>
+
+          <div className="metric-label">
+            Total Orders
+          </div>
+
+          <div className="metric-footer">
+            <span>
+              All orders received
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setTab("orders")}
+            >
+              <ArrowRight size={15} />
+            </button>
+          </div>
+
+        </div>
+
+
+        {/* TODAY */}
+
+        <div className="dashboard-metric-card">
+
+          <div className="metric-top">
+
+            <div className="metric-icon">
+              <Clock3 size={20} />
+            </div>
+
+            <span className="metric-mini-label">
+              TODAY
+            </span>
+
+          </div>
+
+          <div className="metric-value">
+            {stats.today_orders ?? 0}
+          </div>
+
+          <div className="metric-label">
+            Orders Today
+          </div>
+
+          <div className="metric-footer">
+            <span>
+              New orders today
+            </span>
+          </div>
+
+        </div>
+
+
+        {/* REVENUE */}
+
+        <div className="dashboard-metric-card revenue-card">
+
+          <div className="metric-top">
+
+            <div className="metric-icon">
+              <IndianRupee size={20} />
+            </div>
+
+            <span className="metric-badge positive">
+              <TrendingUp size={12} />
+              Revenue
+            </span>
+
+          </div>
+
+          <div className="metric-value revenue-value">
+            {formatINR(
+              Math.round(
+                stats.total_revenue || 0
+              )
+            )}
+          </div>
+
+          <div className="metric-label">
+            Total Revenue
+          </div>
+
+          <div className="metric-footer">
+            <span>
+              Gross order revenue
+            </span>
+          </div>
+
+        </div>
+
+
+        {/* CUSTOMERS */}
+
+        <div className="dashboard-metric-card">
+
+          <div className="metric-top">
+
+            <div className="metric-icon">
+              <UsersRound size={20} />
+            </div>
+
+            <span className="metric-mini-label">
+              ACCOUNTS
+            </span>
+
+          </div>
+
+          <div className="metric-value">
+            {stats.total_users ?? 0}
+          </div>
+
+          <div className="metric-label">
+            Customers
+          </div>
+
+          <div className="metric-footer">
+
+            <span>
+              Registered customers
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setTab("customers")}
+            >
+              <ArrowRight size={15} />
+            </button>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    {/* =====================================================
+        ORDER PIPELINE
+        ===================================================== */}
+
+    <section className="dashboard-section">
+
+      <div className="dashboard-section-heading">
+
+        <div>
+          <span>FULFILMENT</span>
+          <h2>Order Pipeline</h2>
+        </div>
+
+        <button
+          type="button"
+          className="dashboard-text-button"
+          onClick={() => setTab("orders")}
+        >
+          Open order management
+          <ArrowRight size={15} />
+        </button>
+
+      </div>
+
+
+      <div className="pipeline-grid">
+
+
+        <div
+          className="pipeline-card warning"
+          onClick={() => {
+            setFilter("pending");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Clock3 size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.pending ?? 0}
+            </strong>
+
+            <span>
+              Pending
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("confirmed");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <CheckCircle2 size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.confirmed ?? 0}
+            </strong>
+
+            <span>
+              Confirmed
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("processing");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Activity size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.processing ?? 0}
+            </strong>
+
+            <span>
+              Processing
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("packed");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Package size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.packed ?? 0}
+            </strong>
+
+            <span>
+              Packed
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("ready_to_ship");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Truck size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.ready_to_ship ?? 0}
+            </strong>
+
+            <span>
+              Ready to Ship
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("shipped");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Truck size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.shipped ?? 0}
+            </strong>
+
+            <span>
+              Shipped
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card"
+          onClick={() => {
+            setFilter("out_for_delivery");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <Truck size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.out_for_delivery ?? 0}
+            </strong>
+
+            <span>
+              Out for Delivery
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+
+        <div
+          className="pipeline-card success"
+          onClick={() => {
+            setFilter("delivered");
+            setTab("orders");
+          }}
+        >
+
+          <div className="pipeline-icon">
+            <CheckCircle2 size={19} />
+          </div>
+
+          <div>
+            <strong>
+              {stats.delivered ?? 0}
+            </strong>
+
+            <span>
+              Delivered
+            </span>
+          </div>
+
+          <ArrowRight size={16} />
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    {/* =====================================================
+        PAYMENT HEALTH
+        ===================================================== */}
+
+    <section className="dashboard-lower-grid">
+
+
+      <div className="dashboard-panel">
+
+        <div className="dashboard-panel-header">
+
+          <div>
+            <span>PAYMENTS</span>
+            <h2>Payment Health</h2>
+          </div>
+
+          <CreditCard size={21} />
+
+        </div>
+
+
+        <div className="payment-list">
+
+          <div className="payment-row">
+
+            <div className="payment-row-icon">
+              <Clock3 size={17} />
+            </div>
+
+            <div>
+              <strong>COD Pending</strong>
+              <span>Cash collection pending</span>
+            </div>
+
+            <b>
+              {formatINR(
+                Math.round(
+                  stats.pending_cod || 0
+                )
+              )}
+            </b>
+
+          </div>
+
+
+          <div className="payment-row">
+
+            <div className="payment-row-icon">
+              <CheckCircle2 size={17} />
+            </div>
+
+            <div>
+              <strong>Paid Orders</strong>
+              <span>Successfully paid orders</span>
+            </div>
+
+            <b>
+              {stats.paid_orders ?? 0}
+            </b>
+
+          </div>
+
+
+          <div className="payment-row danger">
+
+            <div className="payment-row-icon">
+              <CircleAlert size={17} />
+            </div>
+
+            <div>
+              <strong>Failed Payments</strong>
+              <span>Requires attention</span>
+            </div>
+
+            <b>
+              {stats.failed_payments ?? 0}
+            </b>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+      {/* DATABASE / SYSTEM */}
+
+      <div className="dashboard-panel system-panel">
+
+        <div className="dashboard-panel-header">
+
+          <div>
+            <span>SYSTEM</span>
+            <h2>System Status</h2>
+          </div>
+
+          <Database size={21} />
+
+        </div>
+
+
+        <div className="system-status">
+
+          <div className="system-status-main">
+
+            <div className="system-check">
+              <CheckCircle2 size={23} />
+            </div>
+
+            <div>
+              <strong>
+                MongoDB Connected
+              </strong>
+
+              <span>
+                Database is responding normally
+              </span>
+            </div>
+
+          </div>
+
+
+          <div className="system-status-line">
+            <span>Connection</span>
+            <b>Healthy</b>
+          </div>
+
+          <div className="system-status-line">
+            <span>Dashboard refresh</span>
+            <b>20 seconds</b>
+          </div>
+
+          <div className="system-status-line">
+            <span>Orders loaded</span>
+            <b>{orders.length}</b>
+          </div>
+
+          <div className="system-status-line">
+            <span>Products loaded</span>
+            <b>{products.length}</b>
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    {/* =====================================================
+        RECENT ORDERS
+        ===================================================== */}
+
+    <section className="dashboard-recent">
+
+      <div className="dashboard-recent-header">
+
+        <div>
+
+          <span>ACTIVITY</span>
+
+          <h2>
+            Recent Orders
+          </h2>
+
+          <p>
+            Latest orders loaded directly from MongoDB
+          </p>
+
+        </div>
+
+
+        <button
+          type="button"
+          className="dashboard-primary-btn small"
+          onClick={() => setTab("orders")}
+        >
+          View All Orders
+          <ArrowRight size={15} />
+        </button>
+
+      </div>
+
+
+      <div className="dashboard-recent-list">
+
+        {orders.slice(0, 6).map((o) => (
+          <OrderRow
+            key={o._id}
+            o={o}
+            select={setSelected}
+            change={change}
+          />
+        ))}
+
+        {orders.length === 0 && (
+          <div className="dashboard-empty">
+            <ShoppingBag size={30} />
+            <strong>No orders yet</strong>
+            <span>
+              New orders will appear here automatically.
+            </span>
+          </div>
+        )}
+
+      </div>
+
+    </section>
+
+  </div>
+)}
+
+          {tab === "orders" && (
+            <section className="accountcard">
+              <div className="sectionbar">
+                <div>
+                  <h2>Order Management</h2>
+                  <small>{orders.length} orders loaded from MongoDB</small>
+                </div>
+
+                <div className="adminfilters">
+                  <input
+                    type="search"
+                    placeholder="Search order/customer..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="statuschips">
+                {statusLabels.map(([value, label]) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={filter === value ? "active" : ""}
+                    onClick={() => setFilter(value)}
+                  >
+                    {label}
+                    <span>
+                      {value === "all"
+                        ? orders.length
+                        : orders.filter((o) => o.status === value).length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {visible.map((o) => (
+                <OrderRow
+                  key={o._id}
+                  o={o}
+                  select={setSelected}
+                  change={change}
+                />
+              ))}
+            </section>
+          )}
+
+          {tab === "customers" && (
+            <section className="accountcard">
+              <div className="sectionbar">
+                <div>
+                  <h2>Customers</h2>
+                  <small>
+                    Customer accounts and lifetime order metrics
+                  </small>
+                </div>
+              </div>
+
+              {customers.map((c) => (
+                <div
+                  key={c._id}
+                  className="adminorder customerrow"
+                  onClick={() => setCustomerSelected(c)}
+                >
+                  <div>
+                    <b>{c.name}</b>
+                    <small>
+                      {c.email} · {c.phone || "No phone"}
+                    </small>
+                  </div>
+
+                  <span>{c.order_count || 0} orders</span>
+                  <strong>
+                    {formatINR(Math.round(c.total_spent || 0))}
+                  </strong>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {tab === "products" && (
+            <ProductAdmin products={products} reload={load} />
+          )}
+          {tab === "campaigns" && (
+            <CampaignStudio />
+          )}
+
+          {tab === "delivery" && (
+  <section className="accountcard">
+    <div className="sectionbar">
+      <div>
+        <h2>Delivery Settings</h2>
+        <small>Control delivery charges shown at checkout</small>
+      </div>
+    </div>
+
+    <div style={{ padding: "24px" }}>
+
+      <div style={{ marginBottom: "22px" }}>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            cursor: "pointer",
+            fontWeight: 600,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={deliverySettings.enabled}
+            onChange={(e) =>
+              setDeliverySettings((prev) => ({
+                ...prev,
+                enabled: e.target.checked,
+              }))
+            }
+          />
+
+          Enable Delivery Charge
+        </label>
+
+        <small
+          style={{
+            display: "block",
+            marginTop: "8px",
+            opacity: 0.7,
+          }}
+        >
+          OFF = Free delivery. ON = charge will be added to checkout.
+        </small>
+      </div>
+
+      <div style={{ marginBottom: "22px" }}>
+        <label
+          style={{
+            display: "block",
+            marginBottom: "8px",
+            fontWeight: 600,
+          }}
+        >
+          Delivery Charge
+        </label>
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            maxWidth: "300px",
+          }}
+        >
+          <IndianRupee size={18} />
+
+          <input
+            type="number"
+            min="0"
+            value={deliverySettings.charge}
+            onChange={(e) =>
+              setDeliverySettings((prev) => ({
+                ...prev,
+                charge: Number(e.target.value),
+              }))
+            }
+            style={{
+              width: "100%",
+              padding: "12px 14px",
+              border: "1px solid #ddd",
+              borderRadius: "10px",
+              fontSize: "16px",
+            }}
+          />
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="dashboard-primary-btn"
+        onClick={async () => {
+          try {
+            await api("/admin/delivery-settings", {
+              method: "PUT",
+              body: JSON.stringify({
+                enabled: deliverySettings.enabled,
+                charge: Number(deliverySettings.charge || 0),
+              }),
+            });
+
+            alert("Delivery settings saved successfully.");
+            await load();
+          } catch (e: any) {
+            alert(e.message || "Failed to save delivery settings.");
+          }
+        }}
+      >
+        Save Delivery Settings
+      </button>
+
+      <div style={{ marginTop: "20px" }}>
+        <strong>Status: </strong>
+        {deliverySettings.enabled
+          ? `Enabled — ₹${deliverySettings.charge}`
+          : "Disabled — FREE delivery"}
+      </div>
+
+    </div>
+  </section>
+)}
+
+          {tab === "emails" && (
+            <section className="accountcard">
+              <div className="sectionbar">
+                <div>
+                  <h2>Email Activity</h2>
+                  <small>
+                    Confirmation, payment, shipment and status delivery logs
+                  </small>
+                </div>
+              </div>
+
+              {emails.map((e) => (
+                <div key={e._id} className="adminorder emailrow">
+                  <div>
+                    <b>{e.kind}</b>
+                    <small>
+                      {e.recipient} ·{" "}
+                      {e.created_at
+                        ? formatIST(e.created_at)
+                        : ""}
+                    </small>
+                  </div>
+
+                  <span className={e.sent ? "emailok" : "emailfail"}>
+                    {e.sent ? "✓ Sent" : "⚠ Failed"}
+                  </span>
+
+                  <small>{e.error || "Delivery accepted"}</small>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {collectionTabs[tab] && (
+            <AdminCollectionView
+              title={collectionTabs[tab].title}
+              collection={collectionTabs[tab].collection}
+              data={collectionTabs[tab].data}
+            />
+          )}
+        </div>
+
+        {selected && (
+          <OrderDrawer
+            o={selected}
+            close={() => setSelected(null)}
+            change={change}
+            reload={load}
+          />
+        )}
+
+        {customerSelected && (
+          <CustomerDrawer
+            c={customerSelected}
+            close={() => setCustomerSelected(null)}
+            openOrder={setSelected}
+          />
+        )}
+      </main>
+    </>
+  );
 }
 
-function Dashboard({stats,orders,onOrders,onProducts}:{stats:AnyRecord;orders:AnyRecord[];onOrders:()=>void;onProducts:()=>void}){
- const status=(name:string)=>Number(stats[name] ?? stats.status_counts?.[name] ?? 0);
- const metrics=[["Total Orders",stats.total_orders||0,ShoppingBag,"All orders received"],["Orders Today",stats.today_orders ?? stats.orders_today ?? 0,Clock3,"New orders today"],["Total Revenue",money(stats.total_revenue),IndianRupee,"Gross order revenue"],["Customers",stats.total_users||0,Users,"Registered customers"]] as const;
- const pipeline=[["Pending","pending",Clock3],["Confirmed","confirmed",CheckCircle2],["Processing","processing",Activity],["Packed","packed",Package],["Ready to Ship","ready_to_ship",Truck],["Shipped","shipped",Truck],["Out for Delivery","out_for_delivery",Truck],["Delivered","delivered",CheckCircle2]] as const;
- return <div className="space-y-7">
-  <section className="overflow-hidden rounded-[2rem] bg-[#205d3c] p-6 text-white shadow-[0_20px_60px_rgba(32,93,60,.16)] md:p-9"><div className="flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.22em] text-[#e5c877]">Live business overview</p><h3 className="mt-3 max-w-2xl font-display text-4xl font-bold leading-tight md:text-5xl">Good day, Admin.<br/><span className="text-[#b7d0bd]">Here is your store performance.</span></h3><p className="mt-4 max-w-xl text-sm text-white/70">Monitor orders, revenue, customers and fulfilment from one central control center.</p><div className="mt-6 flex flex-wrap gap-3"><button onClick={onOrders} className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-[#205d3c]">View Orders <ChevronRight className="h-4 w-4"/></button><button onClick={onProducts} className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-xs font-bold text-white"><Boxes className="h-4 w-4"/> Manage Products</button></div></div><div className="hidden h-32 w-32 items-center justify-center rounded-full border border-white/15 bg-white/5 lg:flex"><Activity className="h-12 w-12 text-[#e5c877]"/></div></div></section>
-  <section><div className="mb-3 flex items-end justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#9aa29c]">Business snapshot</p><h3 className="font-display text-3xl font-bold">Today&apos;s Overview</h3></div><span className="hidden rounded-full border bg-white px-3 py-2 text-[10px] font-semibold text-[#66736b] sm:block">Live from MongoDB</span></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{metrics.map(([label,value,Icon,foot],i)=><div key={label} className="rounded-3xl border border-[#e6e3d8] bg-white p-5"><div className="flex items-center justify-between"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf3ec] text-[#39764d]"><Icon className="h-5 w-5"/></div>{i===0&&<span className="rounded-full bg-[#edf3ec] px-2 py-1 text-[8px] font-bold text-[#39764d]">LIVE</span>}</div><p className="mt-5 font-display text-3xl font-bold">{value}</p><p className="mt-1 text-xs font-semibold text-[#536159]">{label}</p><p className="mt-3 border-t pt-3 text-[10px] text-[#9aa29c]">{foot}</p></div>)}</div></section>
-  <section><div className="mb-3 flex items-end justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#9aa29c]">Fulfilment</p><h3 className="font-display text-3xl font-bold">Order Pipeline</h3></div><button onClick={onOrders} className="text-xs font-bold text-[#39764d]">Open order management â†’</button></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{pipeline.map(([label,key,Icon])=><button key={key} onClick={onOrders} className="flex items-center gap-3 rounded-2xl border border-[#e6e3d8] bg-white p-4 text-left transition hover:-translate-y-0.5"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f1f4ef] text-[#39764d]"><Icon className="h-5 w-5"/></div><div className="flex-1"><strong className="block font-display text-2xl">{status(key)}</strong><span className="text-[10px] font-semibold text-[#879088]">{label}</span></div><ChevronRight className="h-4 w-4 text-[#a1aaa3]"/></button>)}</div></section>
-  <section className="grid gap-4 lg:grid-cols-2"><div className="rounded-3xl bg-white p-5"><div className="flex items-center justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#9aa29c]">Payments</p><h3 className="font-display text-2xl font-bold">Payment Health</h3></div><IndianRupee className="h-5 w-5 text-[#39764d]"/></div><div className="mt-4 divide-y">{[["COD Pending",money(stats.pending_cod),Clock3],["Paid Orders",stats.paid_orders??0,CheckCircle2],["Failed Payments",stats.failed_payments??0,XCircle]].map(([label,value,Icon])=><div key={String(label)} className="flex items-center gap-3 py-4"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f1f4ef]"><Icon className="h-4 w-4 text-[#39764d]"/></div><div className="flex-1"><strong className="block text-sm">{label}</strong><span className="text-[10px] text-[#9aa29c]">{label==='COD Pending'?'Cash collection pending':label==='Paid Orders'?'Successfully paid orders':'Requires attention'}</span></div><b className="text-sm">{value}</b></div>)}</div></div><div className="rounded-3xl bg-white p-5"><div className="flex items-center justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#9aa29c]">System</p><h3 className="font-display text-2xl font-bold">System Status</h3></div><Activity className="h-5 w-5 text-[#39764d]"/></div><div className="mt-5 rounded-2xl bg-[#f2f5f0] p-4"><div className="flex items-center gap-3"><CheckCircle2 className="h-6 w-6 text-[#39764d]"/><div><strong className="block text-sm">MongoDB Connected</strong><span className="text-[10px] text-[#879088]">Database is responding normally</span></div></div></div><div className="mt-3 divide-y">{[["Connection","Healthy"],["Dashboard refresh","20 seconds"],["Orders loaded",orders.length],["Products loaded",stats.total_products??0]].map(([a,b])=><div key={String(a)} className="flex justify-between py-3 text-xs"><span className="text-[#879088]">{a}</span><b>{b}</b></div>)}</div></div></section>
-  <section className="rounded-3xl bg-white p-5"><div className="flex items-end justify-between"><div><p className="text-[9px] font-bold uppercase tracking-[.2em] text-[#9aa29c]">Activity</p><h3 className="font-display text-2xl font-bold">Recent Orders</h3><p className="mt-1 text-[10px] text-[#9aa29c]">Latest orders loaded directly from MongoDB</p></div><button onClick={onOrders} className="rounded-xl border px-3 py-2 text-xs font-bold">View All Orders â†’</button></div><div className="mt-4 divide-y">{orders.slice(0,8).map(o=><button key={o._id} onClick={onOrders} className="flex w-full flex-wrap items-center gap-3 py-4 text-left"><div className="min-w-0 flex-1"><p className="font-bold">{o.order_number}</p><p className="truncate text-[11px] text-[#879088]">{o.name||o.customer_name||'Customer'} Â· {o.email||'No email'} Â· {o.phone||'No phone'}</p><p className="text-[9px] text-[#a1aaa3]">{date(o.created_at)}</p></div><span className="text-sm font-bold">{money(o.total_amount??o.total)}</span><span className="rounded-full bg-[#edf3ec] px-3 py-1 text-[9px] font-bold">{pretty(o.status)}</span></button>)}{orders.length===0&&<div className="py-10 text-center text-sm text-[#879088]">No orders yet</div>}</div></section>
- </div>
+function OrderRow({
+  o,
+  select,
+  change,
+}: {
+  o: any;
+  select: (o: any) => void;
+  change: (id: string, status: string) => void;
+}) {
+  const statuses = [
+    "pending",
+    "confirmed",
+    "processing",
+    "packed",
+    "ready_to_ship",
+    "shipped",
+    "in_transit",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+    "payment_failed",
+    "returned",
+  ];
+  return (
+    <div className="adminorder" onClick={() => select(o)}>
+      <div>
+        <b>{o.order_number}</b>
+        <small>
+          {o.customer_name} · {o.email} · {o.phone || "No phone"}
+        </small>
+        <small>
+          {o.created_at ? formatIST(o.created_at) : ""}
+        </small>
+      </div>
+      <span>{formatINR(Number(o.total || 0))}</span>
+      <span className="paymini">
+        {o.payment_method?.toUpperCase()} · {o.payment_status}
+      </span>
+      <span className={`status ${o.status}`}>
+        {String(o.status).replaceAll("_", " ")}
+      </span>
+      <select
+        value={o.status}
+        onChange={(e) => {
+          e.stopPropagation();
+          change(o._id, e.target.value);
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {statuses.map((s) => (
+          <option key={s} value={s}>
+            {s.replaceAll("_", " ")}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
-function Orders({orders,onStatus,onInvoice,onShip,onCod,onSelect}:{orders:AnyRecord[];onStatus:(id:string,s:string)=>void;onInvoice:(id:string)=>void;onShip:(id:string)=>void;onCod:(id:string)=>void;onSelect:(o:AnyRecord)=>void}){return <section className="rounded-3xl bg-white p-4 md:p-6"><div className="mb-4 flex items-center justify-between"><h3 className="font-display text-2xl font-bold">Order Management</h3><span className="text-xs text-[#879088]">{orders.length} orders</span></div><div className="space-y-3">{orders.map(o=><div key={o._id} className="rounded-2xl border border-[#e7e8e4] p-4"><div className="flex flex-wrap items-start gap-4"><div className="min-w-0 flex-1 cursor-pointer" onClick={()=>onSelect(o)}><p className="font-bold">{o.order_number}</p><p className="mt-1 text-xs text-[#66736b]">{o.name||o.customer_name} Â· {o.email||"â€”"} Â· {o.phone||"â€”"}</p><p className="mt-1 text-[10px] text-[#9aa29c]">{date(o.created_at)}</p></div><div className="text-right"><p className="text-lg font-bold">{money(o.total_amount)}</p><p className="text-[10px] uppercase text-[#879088]">{pretty(o.payment_method)} Â· {pretty(o.payment_status)}</p></div></div><div className="mt-4 flex flex-wrap items-center gap-2"><select value={o.status||"pending"} onChange={e=>onStatus(o._id,e.target.value)} className="rounded-xl border bg-[#fbfcf9] px-3 py-2 text-xs font-semibold">{statuses.map(s=><option key={s}>{s}</option>)}</select><button onClick={()=>onInvoice(o._id)} className="flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold"><FileText className="h-3.5 w-3.5"/>Invoice</button><button onClick={()=>onShip(o._id)} className="flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold"><Truck className="h-3.5 w-3.5"/>Shiprocket</button>{String(o.payment_method)==="cod"&&<button onClick={()=>onCod(o._id)} className="rounded-xl border px-3 py-2 text-xs font-bold">COD Collected</button>}<button onClick={()=>onSelect(o)} className="ml-auto rounded-xl bg-[#205d3c] px-3 py-2 text-xs font-bold text-white">Details</button></div></div>)}</div></section>}
+function OrderDrawer({
+  o,
+  close,
+  change,
+  reload,
+}: {
+  o: any;
+  close: () => void;
+  change: (id: string, status: string) => Promise<void>;
+  reload: () => Promise<void>;
+}) {
+  const [full, setFull] = useState<any>(o),
+    [busy, setBusy] = useState(false),
+    [msg, setMsg] = useState("");
+  useEffect(() => {
+    api(`/admin/orders/${o._id}`).then(setFull);
+  }, [o._id]);
+  const status = async (v: string) => {
+    setBusy(true);
+    try {
+      await change(full._id, v);
+      setFull({ ...full, status: v });
+      setMsg("Order status updated");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const download = async () => {
+    setBusy(true);
+    try {
+      const blob = await apiBlob(`/admin/orders/${full._id}/invoice`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${full.order_number}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ship = async () => {
+    setBusy(true);
+    try {
+      const r = await api(`/admin/orders/${full._id}/shiprocket`, {
+        method: "POST",
+      });
+      setFull({ ...full, ...r, shiprocket: r });
+      setMsg("Shiprocket shipment created / refreshed");
+      await reload();
+    } catch (e: any) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="drawerback" onClick={close}>
+      <motion.aside
+        className="drawer"
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button className="close" onClick={close}>
+          <X />
+        </button>
+        <span>ORDER DETAILS</span>
+        <h2>{full.order_number}</h2>
+        <span className={`status ${full.status}`}>
+          {String(full.status).replaceAll("_", " ")}
+        </span>
+        <section>
+          <h3>Customer Account</h3>
+          <p>
+            <b>{full.customer_name}</b>
+            <br />
+            {full.email}
+            <br />
+            {full.phone || "No phone"}
+            <br />
+            <small>Account ID: {full.user_id || "_"}</small>
+          </p>
+        </section>
+        <section>
+          <h3>Delivery Address</h3>
+          <p>
+            {full.shipping?.name}
+            <br />
+            {full.shipping?.phone}
+            <br />
+            {full.shipping?.address}
+            <br />
+            {full.shipping?.city}, {full.shipping?.state} -{" "}
+            {full.shipping?.pincode}
+          </p>
+        </section>
+        <section>
+          <h3>Items</h3>
+          {full.items?.map((i: any, idx: number) => (
+            <div key={idx} className="draweritem">
+              <span>
+                <b>{i.name}</b>
+                <small>
+                  {i.weight} × {i.quantity}
+                </small>
+              </span>
+              <strong>{formatINR(Number(i.price * i.quantity))}</strong>
+            </div>
+          ))}
+        </section>
+        <section>
+          <h3>Payment</h3>
+          <p>
+            <b>{full.payment_method?.toUpperCase()}</b> ·{" "}
+            <span className={`status ${full.payment_status}`}>
+              {full.payment_status}
+            </span>
+            <br />
+            Amount: {formatINR(Number(full.total || 0))}
+            <br />
+            {full.payment_method === "razorpay" && (
+              <>
+                Razorpay Order: {full.razorpay_order_id || "_"}
+                <br />
+                Razorpay Payment: {full.payment_id || "_"}
+                <br />
+              </>
+            )}
+            COD Collected:{" "}
+            {full.cod_collected_at
+  ? formatIST(full.cod_collected_at)
+  : "No"}
+          </p>
+          {full.payment_method === "cod" && full.payment_status !== "paid" && (
+            <button
+              className="btn secondary wide"
+              onClick={async () => {
+                await api(`/admin/orders/${full._id}/cod-collected`, {
+                  method: "POST",
+                });
+                setFull({
+                  ...full,
+                  payment_status: "paid",
+                  cod_collected_at: new Date().toISOString(),
+                });
+                await reload();
+              }}
+            >
+              Mark COD Collected
+            </button>
+          )}
+        </section>
+        <section>
+          <h3>Email Activity</h3>
+          {(full.email_logs || []).length ? (
+            full.email_logs.map((e: any, i: number) => (
+              <p key={i}>
+                <b>{e.kind}</b> · {e.sent ? "✓ Sent" : "⚠ Failed"}
+                <br />
+                <small>
+                  {e.created_at ? formatIST(e.created_at) : ""}
+                </small>
+              </p>
+            ))
+          ) : (
+            <p>No email logs returned for this order.</p>
+          )}
+        </section>
+        <section>
+          <h3>Shiprocket</h3>
+          <p>
+  Shipment ID: {full.shipment_id || "_"}
+  <br />
 
-function OrderModal({order,close}:{order:AnyRecord;close:()=>void}){return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 md:items-center"><div className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-3xl bg-white p-5 shadow-2xl"><div className="flex items-center justify-between"><h3 className="font-display text-2xl font-bold">{order.order_number}</h3><button onClick={close}><XCircle/></button></div><div className="mt-5 grid gap-3 md:grid-cols-2">{[["Customer",order.name||order.customer_name],["Email",order.email],["Phone",order.phone],["Status",pretty(order.status)],["Payment",`${pretty(order.payment_method)} Â· ${pretty(order.payment_status)}`],["Address",[order.shipping?.address,order.shipping?.city,order.shipping?.pincode].filter(Boolean).join(", ")]].map(([k,v])=><div key={k} className="rounded-2xl bg-[#f7f8f5] p-4"><p className="text-[9px] font-bold uppercase tracking-wider text-[#8b948d]">{k}</p><p className="mt-1 text-sm font-semibold break-words">{v||"â€”"}</p></div>)}</div><h4 className="mt-6 font-bold">Items</h4><div className="mt-2 divide-y">{(order.items||[]).map((i:any,n:number)=><div key={n} className="flex justify-between py-3 text-sm"><span>{i.name||i.product_id} Â· {i.weight||""} Ã— {i.quantity||i.qty||1}</span><b>{money(Number(i.price||0)*Number(i.quantity||i.qty||1))}</b></div>)}</div></div></div>}
+  AWB: {full.awb || "_"}
+  <br />
+  Courier: {full.courier || "_"}
+  <br />
 
-function Products({products,onReload}:{products:AnyRecord[];onReload:()=>void}){const [editing,setEditing]=useState<AnyRecord|null>(null); const [busy,setBusy]=useState(false); const save=async()=>{if(!editing)return;setBusy(true);try{const token=localStorage.getItem("token");const method=editing._id?"PUT":"POST";const url=editing._id?`${API}/products/${encodeURIComponent(editing.id)}`:`${API}/products`;const r=await fetch(url,{method,headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({...editing,variants:editing.variants||[]})});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.detail||"Save failed")}setEditing(null);onReload()}catch(e){alert(e instanceof Error?e.message:"Save failed")}finally{setBusy(false)}};return <section className="rounded-3xl bg-white p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-display text-2xl font-bold">Products</h3><button onClick={()=>setEditing({id:"",name:"",subtitle:"",description:"",image:"",category:"pickles",tags:[],variants:[{weight:"1kg",price:0}],isVeg:true,rating:5,reviews:0,is_active:true})} className="rounded-xl bg-[#205d3c] px-4 py-2 text-xs font-bold text-white">Add Product</button></div><div className="grid gap-3 md:grid-cols-2">{products.map(p=><div key={p._id||p.id} className="rounded-2xl border p-4"><div className="flex gap-3"><img src={p.image} className="h-16 w-16 rounded-xl object-cover"/><div className="min-w-0 flex-1"><p className="font-bold">{p.name}</p><p className="text-xs text-[#879088]">{p.id} Â· {pretty(p.category)}</p><p className="mt-1 text-sm font-semibold">{p.is_active?"Active":"Inactive"}</p></div></div><div className="mt-3 flex gap-2"><button onClick={()=>setEditing({...p})} className="rounded-xl border px-3 py-2 text-xs font-bold">Edit</button><button onClick={async()=>{const token=localStorage.getItem("token");await fetch(`${API}/products/${encodeURIComponent(p.id)}/status?is_active=${!p.is_active}`,{method:"PATCH",headers:{Authorization:`Bearer ${token}`}});onReload()}} className="rounded-xl border px-3 py-2 text-xs font-bold">{p.is_active?"Deactivate":"Activate"}</button><button onClick={async()=>{if(!confirm(`Delete ${p.name}?`))return;const token=localStorage.getItem("token");await fetch(`${API}/products/${encodeURIComponent(p.id)}`,{method:"DELETE",headers:{Authorization:`Bearer ${token}`}});onReload()}} className="rounded-xl border px-3 py-2 text-xs font-bold text-red-600">Delete</button></div></div>)}</div>{editing&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-3"><div className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-3xl bg-white p-5"><div className="flex justify-between"><h3 className="font-display text-2xl font-bold">{editing._id?"Edit":"Add"} Product</h3><button onClick={()=>setEditing(null)}><XCircle/></button></div><div className="mt-4 grid gap-3">{[["id","Product ID"],["name","Name"],["subtitle","Subtitle"],["image","Image URL"]].map(([k,l])=><label key={k} className="text-xs font-bold">{l}<input className="mt-1 w-full rounded-xl border p-3 text-sm" value={editing[k]||""} onChange={e=>setEditing({...editing,[k]:e.target.value})}/></label>)}<label className="text-xs font-bold">Category<select className="mt-1 w-full rounded-xl border p-3" value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}><option value="pickles">Pickles</option><option value="pindi-vantalu">Pindi Vantalu</option></select></label><label className="text-xs font-bold">Description<textarea className="mt-1 w-full rounded-xl border p-3" value={editing.description||""} onChange={e=>setEditing({...editing,description:e.target.value})}/></label><div className="flex gap-2"><button disabled={busy} onClick={save} className="rounded-xl bg-[#205d3c] px-5 py-3 text-sm font-bold text-white">{busy?"Savingâ€¦":"Save"}</button><button onClick={()=>setEditing(null)} className="rounded-xl border px-5 py-3 text-sm font-bold">Cancel</button></div></div></div></div>}</section>}
+  Status: {full.shiprocket_status || "_"}
+  <br />
 
-function Customers({data}:{data:AnyRecord[]}){return <Collection title="Customers" data={data} fields={[["full_name","Name"],["email","Email"],["phone","Phone"],["orders_count","Orders"],["addresses_count","Addresses"]]}/>}
-function Collection({title,data,fields}:{title:string;data:AnyRecord[];fields?:[string,string][]}){return <section className="rounded-3xl bg-white p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-display text-2xl font-bold">{title}</h3><span className="text-xs text-[#879088]">{data.length} records</span></div>{data.length===0?<div className="rounded-2xl bg-[#f7f8f5] p-8 text-center text-sm text-[#879088]">No records found.</div>:<div className="space-y-2">{data.map((r,i)=><details key={r._id||i} className="rounded-2xl border"><summary className="cursor-pointer list-none p-4"><div className="flex items-center gap-3"><UserRound className="h-4 w-4 text-[#39764d]"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{r.full_name||r.name||r.email||r.order_number||`Record ${i+1}`}</p><p className="truncate text-[10px] text-[#879088]">{r.email||r.message||r.status||r._id}</p></div><ChevronRight className="h-4 w-4"/></div></summary><div className="grid gap-2 border-t bg-[#fbfcf9] p-4 md:grid-cols-2">{(fields||Object.keys(r).filter(k=>k!=="_id").map(k=>[k,pretty(k)] as [string,string])).map(([k,l])=><div key={k} className="rounded-xl bg-white p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-[#8c958e]">{l}</p><p className="mt-1 break-words text-xs font-semibold">{typeof r[k]==="object"?JSON.stringify(r[k]):String(r[k]??"â€”")}</p></div>)}</div></details>)}</div>}</section>}
-function Delivery({value,setValue,save,saving}:{value:{enabled:boolean;charge:number};setValue:(v:{enabled:boolean;charge:number})=>void;save:()=>void;saving:boolean}){return <section className="max-w-xl rounded-3xl bg-white p-6"><h3 className="font-display text-2xl font-bold">Delivery Settings</h3><p className="mt-1 text-sm text-[#879088]">Shared delivery configuration used by the App backend.</p><label className="mt-6 flex items-center gap-3 text-sm font-bold"><input type="checkbox" checked={value.enabled} onChange={e=>setValue({...value,enabled:e.target.checked})}/> Enable delivery charge</label><label className="mt-5 block text-xs font-bold">Delivery charge<input type="number" min="0" className="mt-1 w-full rounded-xl border p-3" value={value.charge} onChange={e=>setValue({...value,charge:Number(e.target.value)})}/></label><button onClick={save} disabled={saving} className="mt-5 rounded-xl bg-[#205d3c] px-5 py-3 text-sm font-bold text-white">{saving?"Savingâ€¦":"Save Settings"}</button></section>}
+  Created:{" "}
+  {full.shiprocket_created_at
+    ? formatIST(full.shiprocket_created_at)
+    : "_"}
+</p>
+          <div className="draweractions">
+            <button className="btn secondary" disabled={busy} onClick={ship}>
+              {full.shipment_id ? "Refresh / Retry" : "Create Shipment"}
+            </button>
+            {full.tracking_url && (
+              <a
+                className="btn secondary"
+                href={full.tracking_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Track Shipment
+              </a>
+            )}
+          </div>
+        </section>
+        <section>
+          <h3>Order Timeline</h3>
+          {full.status_history?.map((h: any, i: number) => (
+            <p key={i}>
+              <b>{String(h.status).replaceAll("_", " ")}</b> ·{" "}
+              {h.at ? formatIST(h.at) : ""} ·{" "}
+{h.source || h.by || "system"}
+            </p>
+          ))}
+        </section>
+        <div className="drawercontrols">
+          <select
+            disabled={busy}
+            value={full.status}
+            onChange={(e) => status(e.target.value)}
+          >
+            {[
+              "pending",
+              "confirmed",
+              "processing",
+              "packed",
+              "ready_to_ship",
+              "shipped",
+              "in_transit",
+              "out_for_delivery",
+              "delivered",
+              "cancelled",
+              "payment_failed",
+              "returned",
+            ].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <button
+            className="btn primary wide"
+            disabled={busy}
+            onClick={download}
+          >
+            Download Invoice PDF
+          </button>
+        </div>
+        {msg && <div className="success">{msg}</div>}
+      </motion.aside>
+    </div>
+  );
+}
+function CustomerDrawer({
+  c,
+  close,
+  openOrder,
+}: {
+  c: any;
+  close: () => void;
+  openOrder: (o: any) => void;
+}) {
+  const [data, setData] = useState<any>(c);
+  useEffect(() => {
+    api(`/admin/customers/${c._id}`)
+      .then(setData)
+      .catch(() => {});
+  }, [c._id]);
+  return (
+    <div className="drawerback" onClick={close}>
+      <motion.aside
+        className="drawer"
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button className="close" onClick={close}>
+          <X />
+        </button>
+        <span>CUSTOMER PROFILE</span>
+        <h2>{data.name}</h2>
+        <section>
+          <h3>Account</h3>
+          <p>
+            {data.email}
+            <br />
+            {data.phone || "No phone"}
+            <br />
+            Created:{" "}
+            {data.created_at ? formatIST(data.created_at) : "_"}
+            <br />
+            Orders: {data.order_count || 0}
+            <br />
+            Lifetime paid: {formatINR(Math.round(data.total_spent || 0))}
+          </p>
+        </section>
+        <section>
+          <h3>This Customer's Orders</h3>
+          {(data.orders || []).map((o: any) => (
+            <button
+              key={o._id}
+              className="customerorder"
+              onClick={() => openOrder(o)}
+            >
+              <b>{o.order_number}</b>
+              <span>{formatINR(o.total)}</span>
+              <small>
+                {o.status} · {o.payment_status}
+              </small>
+            </button>
+          ))}
+        </section>
+      </motion.aside>
+    </div>
+  );
+}
 
+function ProductAdmin({ products, reload }: any) {
+  const emptyForm = {
+    name: "",
+    subtitle: "",
+    description: "",
+    category: "Pickles",
+    images: [],
+    variants: [{ weight: "1kg", price: 0 }],
+    tags: [],
+    isVeg: true,
+    rating: 0,
+    reviews: 0,
+    is_active: true,
+    featured: false,
+    show_home: false,
+    show_gallery: false,
+    gallery_order: 0,
+  };
 
+  const [f, setF] = useState<any>(emptyForm);
+  const [file, setFile] = useState<File | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
+  /*
+   * MongoDB compatibility:
+   * Old products use `image`.
+   * Newer products use `images`.
+   */
+  const getProductImage = (p: any) => {
+  const raw =
+    p?.images?.[0] ||
+    p?.image ||
+    p?.image_url ||
+    p?.imageUrl ||
+    p?.thumbnail ||
+    p?.photo ||
+    "";
 
+  if (!raw) return "/placeholder.jpg";
 
+  // Already a complete URL
+  if (/^https?:\/\//i.test(raw)) return raw;
 
+  // Keep frontend/public assets
+  if (raw.startsWith("/assets/") || raw.startsWith("/images/")) {
+    return raw;
+  }
 
+  // Backend-uploaded image
+  if (raw.startsWith("/")) {
+    return `${API}${raw}`;
+  }
 
+  return `${API}/${raw}`;
+};
 
+  const startCreate = () => {
+    setEditingId(null);
+    setF({
+      ...emptyForm,
+      variants: [{ weight: "1kg", price: 0 }],
+    });
+    setFile(null);
+  };
 
+  const editProduct = (p: any) => {
+    setEditingId(p._id);
+
+    setF({
+      name: p.name || "",
+      subtitle: p.subtitle || "",
+      description: p.description || "",
+      category: p.category || "Pickles",
+
+      /*
+       * Support both:
+       * images: [...]
+       * image: "..."
+       */
+      images:
+        Array.isArray(p.images) && p.images.length
+          ? [...p.images]
+          : p.image
+          ? [p.image]
+          : [],
+
+      variants:
+        Array.isArray(p.variants) && p.variants.length
+          ? p.variants.map((v: any) => ({
+              weight: v.weight || "",
+              price: Number(v.price || 0),
+            }))
+          : [{ weight: "1kg", price: 0 }],
+
+      tags: Array.isArray(p.tags) ? [...p.tags] : [],
+
+      isVeg: p.isVeg !== false,
+      rating: Number(p.rating || 0),
+      reviews: Number(p.reviews || 0),
+
+      is_active: p.is_active !== false,
+      featured: !!p.featured,
+      show_home: !!p.show_home,
+      show_gallery: !!p.show_gallery,
+      gallery_order: Number(p.gallery_order || 0),
+    });
+
+    setFile(null);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  const save = async () => {
+    if (!f.name.trim()) {
+      alert("Please enter a product name.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      let savedProduct: any;
+
+      if (editingId) {
+        /*
+         * EDIT EXISTING PRODUCT
+         */
+        savedProduct = await api(`/admin/products/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            ...f,
+            name: f.name.trim(),
+          }),
+        });
+
+        /*
+         * Upload replacement/new primary image if selected.
+         */
+        if (file) {
+          const fd = new FormData();
+          fd.append("file", file);
+
+          const token = localStorage.getItem("token");
+
+          const imageResponse = await fetch(
+            `${API}/admin/products/${editingId}/image?replace=true`,
+            {
+              method: "POST",
+              headers: token
+                ? { Authorization: `Bearer ${token}` }
+                : {},
+              body: fd,
+            }
+          );
+
+          if (!imageResponse.ok) {
+            const text = await imageResponse.text();
+            throw new Error(
+              text || "Image upload failed."
+            );
+          }
+        }
+
+        alert(`${f.name} updated successfully.`);
+      } else {
+        /*
+         * CREATE NEW PRODUCT
+         */
+        savedProduct = await api("/admin/products", {
+          method: "POST",
+          body: JSON.stringify(f),
+        });
+
+        if (file) {
+          const fd = new FormData();
+          fd.append("file", file);
+
+          const token = localStorage.getItem("token");
+
+          const imageResponse = await fetch(
+            `${API}/admin/products/${savedProduct._id}/image`,
+            {
+              method: "POST",
+              headers: token
+                ? { Authorization: `Bearer ${token}` }
+                : {},
+              body: fd,
+            }
+          );
+
+          if (!imageResponse.ok) {
+            const text = await imageResponse.text();
+            throw new Error(
+              text || "Image upload failed."
+            );
+          }
+        }
+
+        alert(`${f.name} created successfully.`);
+      }
+
+      startCreate();
+      await reload();
+    } catch (error: any) {
+      console.error(error);
+      alert(
+        error?.message ||
+          "Unable to save product. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (p: Product) => {
+    try {
+      await api(
+        `/admin/products/${p._id}/status?is_active=${!p.is_active}`,
+        {
+          method: "PATCH",
+        }
+      );
+
+      await reload();
+    } catch (error: any) {
+      alert(
+        error?.message ||
+          "Unable to change product status."
+      );
+    }
+  };
+
+  const del = async (p: Product) => {
+    if (!confirm(`Delete ${p.name}?`)) return;
+
+    try {
+      await api(`/admin/products/${p._id}`, {
+        method: "DELETE",
+      });
+
+      if (editingId === p._id) {
+        startCreate();
+      }
+
+      await reload();
+    } catch (error: any) {
+      alert(
+        error?.message ||
+          "Unable to delete product."
+      );
+    }
+  };
+
+  return (
+    <section className="accountcard">
+      <div className="sectionbar">
+        <div>
+          <h2>
+            Products <small>Master catalogue</small>
+          </h2>
+
+          <small>
+            All products are loaded directly from MongoDB
+          </small>
+        </div>
+
+        {editingId && (
+          <button
+            type="button"
+            className="btn"
+            onClick={startCreate}
+          >
+            + New Product
+          </button>
+        )}
+      </div>
+
+      <div className="productform">
+
+        {editingId && (
+          <div
+            style={{
+              padding: "12px 16px",
+              marginBottom: "12px",
+              borderRadius: "12px",
+              background: "#eef7f0",
+              fontWeight: 600,
+            }}
+          >
+            Editing: {f.name}
+          </div>
+        )}
+
+        <input
+          placeholder="Product name"
+          value={f.name}
+          onChange={(e) =>
+            setF({
+              ...f,
+              name: e.target.value,
+            })
+          }
+        />
+
+        <input
+          placeholder="Subtitle"
+          value={f.subtitle}
+          onChange={(e) =>
+            setF({
+              ...f,
+              subtitle: e.target.value,
+            })
+          }
+        />
+
+        <select
+          value={f.category}
+          onChange={(e) =>
+            setF({
+              ...f,
+              category: e.target.value,
+            })
+          }
+        >
+          <option>Pickles</option>
+          <option>Pindi Vantalu</option>
+        </select>
+
+        <textarea
+          placeholder="Description"
+          value={f.description}
+          onChange={(e) =>
+            setF({
+              ...f,
+              description: e.target.value,
+            })
+          }
+        />
+
+        {/* EXISTING IMAGE */}
+        {f.images?.length > 0 && (
+          <div style={{ margin: "10px 0" }}>
+            <strong>Current Image</strong>
+
+            <div
+              style={{
+                marginTop: "8px",
+                width: "120px",
+                height: "120px",
+                borderRadius: "12px",
+                overflow: "hidden",
+                border: "1px solid #ddd",
+                background: "#f5f5f5",
+              }}
+            >
+              <img
+                src={f.images[0]}
+                alt={f.name}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                }}
+                onError={(e) => {
+                  e.currentTarget.src =
+                    "/placeholder.jpg";
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* NEW IMAGE */}
+        <label>
+          {editingId
+            ? "Replace / Upload Product Image"
+            : "Product Image"}
+        </label>
+
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(e) =>
+            setFile(
+              e.target.files?.[0] || null
+            )
+          }
+        />
+
+        {file && (
+          <small>
+            Selected: {file.name}
+          </small>
+        )}
+
+        {/* VARIANTS */}
+        <div>
+          <strong>Pack Sizes / Prices</strong>
+        </div>
+
+        {f.variants.map(
+          (v: any, i: number) => (
+            <div
+              className="variantform"
+              key={i}
+            >
+              <input
+                placeholder="Weight"
+                value={v.weight}
+                onChange={(e) => {
+                  const a = [...f.variants];
+
+                  a[i] = {
+                    ...v,
+                    weight: e.target.value,
+                  };
+
+                  setF({
+                    ...f,
+                    variants: a,
+                  });
+                }}
+              />
+
+              <input
+                type="number"
+                placeholder="Price"
+                value={v.price}
+                onChange={(e) => {
+                  const a = [...f.variants];
+
+                  a[i] = {
+                    ...v,
+                    price: Number(
+                      e.target.value
+                    ),
+                  };
+
+                  setF({
+                    ...f,
+                    variants: a,
+                  });
+                }}
+              />
+
+              {f.variants.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a =
+                      f.variants.filter(
+                        (_: any, index: number) =>
+                          index !== i
+                      );
+
+                    setF({
+                      ...f,
+                      variants: a,
+                    });
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          )
+        )}
+
+        <button
+          type="button"
+          onClick={() =>
+            setF({
+              ...f,
+              variants: [
+                ...f.variants,
+                {
+                  weight: "",
+                  price: 0,
+                },
+              ],
+            })
+          }
+        >
+          + Weight
+        </button>
+
+        {/* TAGS */}
+        <input
+          placeholder="Tags (comma separated)"
+          value={(f.tags || []).join(", ")}
+          onChange={(e) =>
+            setF({
+              ...f,
+              tags: e.target.value
+                .split(",")
+                .map((x: string) =>
+                  x.trim()
+                )
+                .filter(Boolean),
+            })
+          }
+        />
+
+        {/* FLAGS */}
+        <label>
+          <input
+            type="checkbox"
+            checked={f.isVeg}
+            onChange={(e) =>
+              setF({
+                ...f,
+                isVeg: e.target.checked,
+              })
+            }
+          />{" "}
+          Veg
+        </label>
+
+        <label>
+          <input
+            type="checkbox"
+            checked={f.is_active}
+            onChange={(e) =>
+              setF({
+                ...f,
+                is_active:
+                  e.target.checked,
+              })
+            }
+          />{" "}
+          Active
+        </label>
+
+        <label>
+          <input
+            type="checkbox"
+            checked={f.featured}
+            onChange={(e) =>
+              setF({
+                ...f,
+                featured:
+                  e.target.checked,
+              })
+            }
+          />{" "}
+          Featured
+        </label>
+
+        <label>
+          <input
+            type="checkbox"
+            checked={f.show_home}
+            onChange={(e) =>
+              setF({
+                ...f,
+                show_home:
+                  e.target.checked,
+              })
+            }
+          />{" "}
+          Home Showcase
+        </label>
+
+        <label>
+          <input
+            type="checkbox"
+            checked={f.show_gallery}
+            onChange={(e) =>
+              setF({
+                ...f,
+                show_gallery:
+                  e.target.checked,
+              })
+            }
+          />{" "}
+          Gallery
+        </label>
+
+        <input
+          type="number"
+          placeholder="Gallery order"
+          value={f.gallery_order}
+          onChange={(e) =>
+            setF({
+              ...f,
+              gallery_order:
+                Number(e.target.value) || 0,
+            })
+          }
+        />
+
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+          }}
+        >
+          <button
+            className="btn primary"
+            type="button"
+            onClick={save}
+            disabled={saving}
+          >
+            {saving
+              ? "Saving..."
+              : editingId
+              ? "Save Changes"
+              : "Create Product"}
+          </button>
+
+          {editingId && (
+            <button
+              className="btn"
+              type="button"
+              onClick={startCreate}
+              disabled={saving}
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* MONGODB PRODUCTS */}
+      <div className="adminproductlist">
+        {products.map((p: Product) => (
+          <div key={p._id}>
+
+            <img
+              src={getProductImage(p)}
+              alt={p.name}
+              onError={(e) => {
+                e.currentTarget.src =
+                  "/placeholder.jpg";
+              }}
+            />
+
+            <b>{p.name}</b>
+
+            <span>{p.category}</span>
+
+            <span
+              className={
+                p.is_active
+                  ? "on"
+                  : "off"
+              }
+            >
+              {p.is_active
+                ? "Active"
+                : "Inactive"}
+            </span>
+
+            {/* EDIT */}
+            <button
+              type="button"
+              onClick={() =>
+                editProduct(p)
+              }
+            >
+              Edit
+            </button>
+
+            {/* ACTIVATE / DEACTIVATE */}
+            <button
+              type="button"
+              onClick={() =>
+                toggle(p)
+              }
+            >
+              {p.is_active
+                ? "Deactivate"
+                : "Activate"}
+            </button>
+
+            {/* DELETE */}
+            <button
+              type="button"
+              onClick={() =>
+                del(p)
+              }
+            >
+              Delete
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default Admin;

@@ -946,7 +946,7 @@ export default function Checkout() {
                         </div>
 
                         <p className="text-xs font-bold text-[#31453a]">
-                          â‚¹
+                          ₹
                           {(
                             item.price *
                             item.quantity
@@ -966,7 +966,7 @@ export default function Checkout() {
                 </p>
 
                 <p className="text-lg font-bold text-[#1f5b3a]">
-                  â‚¹
+                  ₹
                   {orderResult.totalAmount.toLocaleString(
                     "en-IN"
                   )}
@@ -1549,6 +1549,7 @@ export default function Checkout() {
     </div>
   );
 }
+
 
 
 

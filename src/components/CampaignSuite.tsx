@@ -60,7 +60,7 @@ const formatDate = (value: any) =>
         month: "short",
         year: "numeric",
       })
-    : "â€”";
+    : "—";
 
 const formatDateTime = (value: any) =>
   value
@@ -71,7 +71,7 @@ const formatDateTime = (value: any) =>
         hour: "2-digit",
         minute: "2-digit",
       })
-    : "â€”";
+    : "—";
 
 const statusMeta: Record<string, { label: string; tone: string }> = {
   approved: { label: "Approved", tone: "success" },
@@ -245,14 +245,14 @@ export function CampaignExperience({
       {campaign.show_announcement !== false && (
         <div className="mk-public-marquee">
           <div className="mk-marquee-track">
-            <span>âœ¦ {campaign.announcement || `${eventName} Specials are now live`}</span>
-            <b>â€¢</b>
+            <span>✦ {campaign.announcement || `${eventName} Specials are now live`}</span>
+            <b>•</b>
             <span>{campaign.offer_text || "Authentic homemade favourites for your celebration"}</span>
-            <b>â€¢</b>
-            <span>Free assistance on WhatsApp Â· +91 90104 20155</span>
-            <b>â€¢</b>
+            <b>•</b>
+            <span>Free assistance on WhatsApp · +91 90104 20155</span>
+            <b>•</b>
             <span>Shop Festival Collection</span>
-            <b>â€¢</b>
+            <b>•</b>
           </div>
         </div>
       )}
@@ -278,7 +278,7 @@ export function CampaignExperience({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
           >
-            <span className="mk-public-kicker">âœ¦ SHUBH {eventName.toUpperCase()} âœ¦</span>
+            <span className="mk-public-kicker">✦ SHUBH {eventName.toUpperCase()} ✦</span>
             <h1>{campaign.hero_title || `${eventName} Specials`}</h1>
             <p>
               {campaign.hero_subtitle ||
@@ -286,9 +286,9 @@ export function CampaignExperience({
             </p>
 
             <div className="mk-hero-proof">
-              <span><i>âœ“</i> Homemade</span>
-              <span><i>âœ“</i> Freshly packed</span>
-              <span><i>âœ“</i> Premium ingredients</span>
+              <span><i>✓</i> Homemade</span>
+              <span><i>✓</i> Freshly packed</span>
+              <span><i>✓</i> Premium ingredients</span>
             </div>
 
             <div className="mk-hero-actions">
@@ -332,10 +332,10 @@ export function CampaignExperience({
               <span>AMMA HOME FOODS</span>
               <b>FESTIVE EDITION</b>
             </div>
-            <div className="mk-offer-seal">âœ¦</div>
-            <small>CELEBRATE â€¢ SHARE â€¢ ENJOY</small>
+            <div className="mk-offer-seal">✦</div>
+            <small>CELEBRATE • SHARE • ENJOY</small>
             <h3>{campaign.offer_text || "Authentic taste for every celebration"}</h3>
-            <p>Traditional recipes Â· Carefully prepared Â· Packed with care</p>
+            <p>Traditional recipes · Carefully prepared · Packed with care</p>
             <a
               href={whatsappUrl(orderMessage)}
               target="_blank"
@@ -366,7 +366,7 @@ export function CampaignExperience({
       {products.length > 0 && (
         <section className="mk-products">
           <SectionTitle
-            eyebrow={`âœ¦ ${eventName.toUpperCase()} COLLECTION`}
+            eyebrow={`✦ ${eventName.toUpperCase()} COLLECTION`}
             title={campaign.featured_category === "Pindi Vantalu" ? "Festival Favourites" : `${eventName} Collection`}
             description="Handpicked from the Amma Home Foods catalogue."
             action={<Link to={categoryLink} className="mk-text-link">View all <ChevronRight size={15} /></Link>}
@@ -395,14 +395,14 @@ export function CampaignExperience({
                     {product.featured && <span>BEST SELLER</span>}
                   </Link>
                   <div className="mk-product-body">
-                    <div className="mk-stars">â˜…â˜…â˜…â˜…â˜… <small>Premium selection</small></div>
+                    <div className="mk-stars">★★★★★ <small>Premium selection</small></div>
                     <Link to={`/product/${product._id}`} onClick={() => track("product_click")}>
                       <h3>{product.name}</h3>
                     </Link>
                     <p>{product.subtitle || product.description || "Traditional homemade favourite"}</p>
                     <div className="mk-product-bottom">
                       <div className="mk-product-price">
-                        <strong>â‚¹{Number(price).toLocaleString("en-IN")}</strong>
+                        <strong>₹{Number(price).toLocaleString("en-IN")}</strong>
                         {weight && <small>/ {weight}</small>}
                       </div>
                       <button
@@ -464,7 +464,7 @@ export function CampaignExperience({
             WhatsApp orders <Send size={14} />
           </a>
         </div>
-        <div className="mk-footer-copy">Â© {new Date().getFullYear()} Amma Home Foods</div>
+        <div className="mk-footer-copy">© {new Date().getFullYear()} Amma Home Foods</div>
       </section>
     </section>
   );
@@ -672,7 +672,7 @@ export function CampaignStudio() {
 
           <div className="mk-side-bottom">
             <div className="mk-system-status"><i /> Marketing system online</div>
-            <small>Campaign automation Â· v2</small>
+            <small>Campaign automation · v2</small>
           </div>
         </aside>
 
@@ -767,9 +767,9 @@ function OverviewTab({ campaigns, active, drafts, approvals, onOpen, onCreate, o
     <div className="mk-page">
       <div className="mk-welcome">
         <div>
-          <span>AMMA HOME FOODS Â· MARKETING</span>
+          <span>AMMA HOME FOODS · MARKETING</span>
           <h2>Plan once. Publish beautifully.</h2>
-          <p>Run festival campaigns from one place â€” schedule, AI content, offers, media, analytics and channels.</p>
+          <p>Run festival campaigns from one place — schedule, AI content, offers, media, analytics and channels.</p>
         </div>
         <button className="mk-btn mk-btn-dark" onClick={onCreate}><Sparkles size={16} /> Build campaign</button>
       </div>
@@ -794,7 +794,7 @@ function OverviewTab({ campaigns, active, drafts, approvals, onOpen, onCreate, o
                 <strong>{next.hero_title || `${next.event} Specials`}</strong>
                 <p>{next.offer_text || "Festival collection"}</p>
               </div>
-              <div className="mk-next-date"><b>{formatDate(next.start_at)}</b><span>â†’</span><b>{formatDate(next.end_at)}</b></div>
+              <div className="mk-next-date"><b>{formatDate(next.start_at)}</b><span>→</span><b>{formatDate(next.end_at)}</b></div>
             </div>
           ) : (
             <EmptyState icon={CalendarDays} title="Your calendar is clear" text="Create the first campaign to start your festival marketing plan." />
@@ -890,7 +890,7 @@ function CampaignsTab({ campaigns, query, setQuery, onCreate, onEdit, onApprove,
                 <div><strong>{c.name}</strong><small>{c.event || "Festival campaign"}</small></div>
               </div>
               <div className="mk-table-date"><strong>{formatDate(c.start_at)}</strong><small>to {formatDate(c.end_at)}</small></div>
-              <span className="mk-category-pill">{c.featured_category || "â€”"}</span>
+              <span className="mk-category-pill">{c.featured_category || "—"}</span>
               <span className={`mk-status ${status.tone}`}><i />{status.label}</span>
               <div className="mk-row-actions">
                 <button onClick={() => onEdit(c)} title="Edit"><Pencil size={15} /></button>
@@ -1037,7 +1037,7 @@ function CampaignEditor({ value, setValue, save, busy, onBack }: any) {
 
       <div className="mk-editor-grid">
         <section className="mk-panel">
-          <div className="mk-panel-head"><div><span>01 Â· LIFECYCLE</span><h3>Schedule & approval</h3></div></div>
+          <div className="mk-panel-head"><div><span>01 · LIFECYCLE</span><h3>Schedule & approval</h3></div></div>
           <div className="mk-form-grid">
             {field("name", "Campaign name")}
             {field("event", "Festival / event")}
@@ -1050,7 +1050,7 @@ function CampaignEditor({ value, setValue, save, busy, onBack }: any) {
         </section>
 
         <section className="mk-panel">
-          <div className="mk-panel-head"><div><span>02 Â· CONTENT</span><h3>Customer-facing message</h3></div><span className="mk-draft-pill">EDITABLE</span></div>
+          <div className="mk-panel-head"><div><span>02 · CONTENT</span><h3>Customer-facing message</h3></div><span className="mk-draft-pill">EDITABLE</span></div>
           <div className="mk-form-grid">
             {field("eyebrow", "Eyebrow", "text", "SHUBH DEEPAVALI")}
             {field("hero_title", "Hero title", "text", "Celebrate with Amma Home Foods")}
@@ -1064,7 +1064,7 @@ function CampaignEditor({ value, setValue, save, busy, onBack }: any) {
         </section>
 
         <section className="mk-panel full">
-          <div className="mk-panel-head"><div><span>03 Â· HOMEPAGE EXPERIENCE</span><h3>Section order</h3></div><small>Drag or use arrows to reorder</small></div>
+          <div className="mk-panel-head"><div><span>03 · HOMEPAGE EXPERIENCE</span><h3>Section order</h3></div><small>Drag or use arrows to reorder</small></div>
           <div className="mk-section-list">
             {sections.map((s: string, i: number) => (
               <div
@@ -1272,8 +1272,8 @@ function ChannelManager({ campaigns }: { campaigns: any[] }) {
         </div>
         <div className="mk-channel-grid">
           {[
-            ["whatsapp", Send, "WhatsApp", "Customer opt-ins Â· provider configured"],
-            ["email", FileText, "Email", "Marketing opt-ins Â· transactional provider"],
+            ["whatsapp", Send, "WhatsApp", "Customer opt-ins · provider configured"],
+            ["email", FileText, "Email", "Marketing opt-ins · transactional provider"],
             ["instagram", ImageIcon, "Instagram", "Professional account integration"],
             ["push", Zap, "Web Push", "Browser notification subscribers"],
           ].map(([channel, Icon, name, text]: any) => (
@@ -1327,4 +1327,6 @@ export function PushOptIn() {
     </section>
   );
 }
+
+
 

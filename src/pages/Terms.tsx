@@ -1,4 +1,4 @@
-import SiteNavigation from "@/components/SiteNavigation";
+﻿import SiteNavigation from "@/components/SiteNavigation";
 import Footer from "@/components/Footer";
 
 const Terms = () => (
@@ -27,3 +27,4 @@ const Terms = () => (
 );
 
 export default Terms;
+
