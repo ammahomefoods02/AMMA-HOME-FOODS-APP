@@ -56,12 +56,15 @@ class ShippingDetails(BaseModel):
     address: str
     city: str
     pincode: str = Field(pattern=r"^\d{6}$")
+    state: str = "Telangana"
+    label: str = "Home"
 
 class OrderCreate(BaseModel):
     items: List[CartItem]
     shipping: ShippingDetails
     payment_method: Literal["cod", "razorpay"] = "cod"
     notes: Optional[str] = None
+    coupon_code: Optional[str] = None
 
 class OrderStatusUpdate(BaseModel):
     status: Literal["pending", "confirmed", "processing", "packed", "ready_to_ship", "shipped", "out_for_delivery", "delivered", "cancelled", "payment_failed", "returned", "assigned", "picked_up"]
