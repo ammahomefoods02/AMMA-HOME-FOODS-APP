@@ -15,11 +15,8 @@ import { Capacitor } from "@capacitor/core";
 import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 
 import { useAuth } from "@/context/AuthContext";
+import { API } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-
-const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:8000/api"
-).replace(/\/$/, "");
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
