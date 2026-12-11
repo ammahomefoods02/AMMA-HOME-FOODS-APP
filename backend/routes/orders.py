@@ -200,7 +200,7 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
     }
 
     if method == "razorpay":
-        razorpay_order = create_order(int(round(total)), doc["order_number"])
+        razorpay_order = create_order(total, doc["order_number"])
         if not razorpay_order:
             raise HTTPException(503, "Online payment is currently unavailable")
         doc["razorpay_order_id"] = razorpay_order["id"]
