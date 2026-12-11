@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { API } from "@/lib/api";
 
 export default function VerifySignup() {
   const navigate = useNavigate();
@@ -74,7 +75,7 @@ export default function VerifySignup() {
       setLoading(true);
 
       const verifyRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/verify-signup-otp`,
+        `${API}/auth/verify-signup-otp`,
         {
           method: "POST",
           headers: {
@@ -105,7 +106,7 @@ export default function VerifySignup() {
       }
 
       const loginRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
+        `${API}/auth/login`,
         {
           method: "POST",
           headers: {
