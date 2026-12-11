@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/context/AuthContext";
+import { API } from "@/lib/api";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -56,16 +57,15 @@ export default function SavedAddresses() {
   const [form, setForm] = useState<Address>(emptyAddress);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const API = import.meta.env.VITE_API_URL;
 
   const loadAddresses = async () => {
     if (!user?.id) return;
 
     const token = localStorage.getItem("token");
-    const res = await fetch(`${API}/addresses`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`${API}/addresses/${user.id}`, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json();
 
-    setAddresses(Array.isArray(data) ? data : []);
+    setAddresses(Array.isArray(data) ? data : data.addresses || []);
   };
 
   useEffect(() => {
