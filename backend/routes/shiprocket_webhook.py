@@ -84,7 +84,10 @@ async def track_awb(awb_code: str, user: dict = Depends(get_current_user)):
     user_id = str(user.get("sub") or "")
     if not ObjectId.is_valid(user_id):
         raise HTTPException(401, "Invalid account identity")
-    order = await db.orders.find_one({"awb_code": awb_code, "user_id": ObjectId(user_id)})
+    order = await db.orders.find_one({
+        "awb_code": awb_code,
+        "$or": [{"user_id": ObjectId(user_id)}, {"user_id": user_id}],
+    })
     if not order: raise HTTPException(404, "AWB not found for this account")
     result = track_shiprocket_awb(awb_code)
     if not result.get("success"): raise HTTPException(502, "Unable to load live shipment tracking")
