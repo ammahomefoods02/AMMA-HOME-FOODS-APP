@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { API } from "@/lib/api";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -74,7 +75,7 @@ export default function ForgotPassword() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/forgot-password`,
+        `${API}/auth/forgot-password`,
         {
           method: "POST",
           headers: {
@@ -106,7 +107,7 @@ export default function ForgotPassword() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/reset-password`,
+        `${API}/auth/reset-password`,
         {
           method: "POST",
           headers: {
