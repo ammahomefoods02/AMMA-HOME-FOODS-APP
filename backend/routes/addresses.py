@@ -12,7 +12,7 @@ db = AsyncIOMotorClient(settings.MONGODB_URL)[settings.DATABASE_NAME]
 class AddressBody(BaseModel):
     user_id: str | None = None
     name: str = Field(min_length=1, max_length=120)
-    phone: str = Field(pattern=r"^[6-9]\d{9}$")
+    phone: str = Field(min_length=10, max_length=15)
     house: str = ""
     street: str = ""
     address: str | None = None
