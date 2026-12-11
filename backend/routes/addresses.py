@@ -46,6 +46,7 @@ def _serialize(address: dict) -> dict:
     doc["house"] = doc.get("house", "")
     doc["street"] = doc.get("street", doc.get("address", ""))
     doc["address"] = doc.get("address", "")
+    doc["is_default"] = bool(doc.get("is_default", False))
     return doc
 
 
