@@ -27,6 +27,7 @@ allowed_origins = [
     "https://ammahomepickles.in",
     "https://www.ammahomepickles.in",
     "https://ammahomepickles-website.pages.dev",
+    "https://feat-shared-website-data-compatibility-amma-home-foods-app.silvansanni.workers.dev",
     "http://localhost:5173",
     "http://localhost:8080",
     "http://localhost:8100",
