@@ -181,6 +181,11 @@ async def all_contacts(admin: dict = Depends(get_admin_user)):
 async def customers(admin: dict = Depends(get_admin_user)):
     result = []
     async for u in db.users.find().sort("created_at", -1):
+        u.pop("password_hash", None)
+        u.pop("password", None)
+        u.pop("admin_2fa_secret", None)
+        u.pop("admin_2fa_pending_secret", None)
+        u.pop("admin_2fa_recovery_hashes", None)
         uid = str(u.get("_id"))
         orders_count = await db.orders.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
         addresses_count = await db.addresses.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
