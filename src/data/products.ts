@@ -4,6 +4,10 @@
 }
 
 export interface Product {
+  /** Canonical MongoDB product identifier returned by the shared website catalogue. */
+  _id?: string;
+  /** Product availability flag from the shared website catalogue. */
+  is_active?: boolean;
   id: string;
   name: string;
   subtitle: string;
