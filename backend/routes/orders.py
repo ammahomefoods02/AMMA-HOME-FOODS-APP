@@ -10,6 +10,10 @@ import razorpay
 from models import OrderCreate, RazorpayVerify
 from middleware.auth_middleware import get_current_user
 from utils.razorpay_handler import create_order, verify_signature
+from utils.invoice_generator import create_order_pdfs
+from utils.email_service import send_order_email_with_pdfs
+from utils.admin_order_alert import send_admin_order_alert
+from utils.whatsapp_service import send_order_whatsapp
 from config import settings
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -125,6 +129,49 @@ def _json_order(order: dict) -> dict:
         if isinstance(item.get("product_id"), ObjectId):
             item["product_id"] = str(item["product_id"])
     return result
+
+
+def _notify_order(order: dict, payment_status: str) -> None:
+    """Send app-side confirmations because website background jobs do not run for app API writes."""
+    email = str(order.get("email") or "").strip()
+    customer = str(order.get("customer_name") or "Customer")
+    order_no = str(order.get("order_number") or "")
+    total = float(order.get("total") or 0)
+    shipping = order.get("shipping") or {}
+    address = ", ".join(str(v) for v in (
+        shipping.get("address"), shipping.get("city"),
+        shipping.get("state"), shipping.get("pincode")
+    ) if v)
+    pdfs = None
+    try:
+        pdfs = create_order_pdfs(order)
+        if pdfs:
+            send_order_email_with_pdfs(
+                email, customer, order_no, int(round(total)),
+                order.get("items") or [], address,
+                str(order.get("payment_method") or "cod"),
+                payment_status, pdfs,
+            )
+    except Exception as exc:
+        print("ORDER EMAIL/INVOICE ERROR:", exc)
+    try:
+        send_admin_order_alert(
+            order_number=order_no,
+            customer_name=customer,
+            customer_email=email,
+            customer_phone=str(order.get("phone") or shipping.get("phone") or ""),
+            total_amount=total,
+            payment_method=str(order.get("payment_method") or "cod"),
+            payment_status=payment_status,
+            shipping=shipping,
+            items=order.get("items") or [],
+        )
+    except Exception as exc:
+        print("ADMIN ORDER ALERT ERROR:", exc)
+    try:
+        send_order_whatsapp(order)
+    except Exception as exc:
+        print("ORDER WHATSAPP ERROR:", exc)
 
 
 @router.post("")
@@ -261,6 +308,8 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
     if coupon_snapshot:
         await db.coupons.update_one({"code": coupon_code}, {"$inc": {"used_count": 1}})
     # The website handles shipment creation manually from its admin workflow.
+    if method == "cod":
+        _notify_order({**doc, "_id": result.inserted_id}, "pending")
     # Do not auto-create a Shiprocket shipment from the app.
     try:
         await db.cart.delete_many({"user_id": str(user_id)})
@@ -282,7 +331,12 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
 async def my_orders(user: dict = Depends(get_current_user)):
     user_id = _user_oid(user)
     email = str(user.get("email") or "").strip().lower()
-    query = {"$or": [{"user_id": user_id}, {"user_id": str(user_id)}, {"email": email}]}
+    ownership = [{"user_id": user_id}, {"user_id": str(user_id)}, {"email": email}]
+    visible_states = [
+        {"payment_method": "cod", "status": {"$nin": ["cancelled", "payment_failed"]}},
+        {"payment_method": "razorpay", "payment_status": "paid", "status": {"$nin": ["cancelled", "payment_failed"]}},
+    ]
+    query = {"$and": [{"$or": ownership}, {"$or": visible_states}]}
     orders = []
     async for order in db.orders.find(query).sort("created_at", -1):
         orders.append(_json_order(order))
@@ -329,7 +383,7 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
         raise HTTPException(400, "Payment amount or capture status does not match this order")
 
     now = utc_now()
-    await db.orders.update_one(
+    result = await db.orders.update_one(
         {"_id": order["_id"], "user_id": user_id, "payment_method": "razorpay", "razorpay_order_id": body.razorpay_order_id, "payment_status": "payment_pending", "status": "payment_pending"},
         {
             "$set": {
@@ -340,7 +394,11 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
                 "status": "confirmed",
                 "updated_at": now,
             },
-            "$push": {"status_history": {"status": "confirmed", "at": now, "source": "razorpay_verified"}},
+            "$push": {"status_history": {"status": "confirmed", "at": now, "source": "razorpay_verify"}},
         },
     )
+    if result.modified_count:
+        updated = await db.orders.find_one({"_id": order["_id"]})
+        if updated:
+            _notify_order(updated, "paid")
     return {"verified": True}
