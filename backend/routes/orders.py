@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
@@ -34,58 +36,83 @@ def _user_name(user: dict, record: dict) -> str:
 
 
 def _product_variants(product: dict) -> list:
-    variants = product.get("variants") if isinstance(product.get("variants"), list) else []
-    by_weight = {str(v.get("weight")): v for v in variants if isinstance(v, dict) and v.get("weight")}
-    prices = product.get("prices") or []
-    if isinstance(prices, dict):
-        prices = [{"weight": key, "price": value} for key, value in prices.items()]
-    if isinstance(prices, list) and prices:
+    """Mirror the website's canonical prices/legacy variants resolution."""
+    existing = {
+        str(v.get("weight")): v
+        for v in (product or {}).get("variants", [])
+        if isinstance(v, dict) and v.get("weight")
+    }
+    source = (product or {}).get("prices") or []
+    if isinstance(source, dict):
+        source = [{"weight": key, "price": value} for key, value in source.items()]
+    if isinstance(source, list) and source:
         result = []
         seen = set()
-        for row in prices:
+        for row in source:
             if not isinstance(row, dict):
                 continue
             weight = str(row.get("weight") or "").strip()
             if not weight or weight in seen:
                 continue
             seen.add(weight)
-            old = by_weight.get(weight, {})
-            result.append({**old, "weight": weight, "price": float(row.get("price", old.get("price", 0)) or 0), "regular_price": float(old.get("regular_price", 0) or 0)})
+            old = existing.get(weight, {})
+            result.append({
+                **old,
+                "weight": weight,
+                "price": float(row.get("price", old.get("price", 0)) or 0),
+                "regular_price": float(old.get("regular_price", 0) or 0),
+            })
         return result
-    return variants
+    return list((product or {}).get("variants", []))
+
+
+def _parse_offer_datetime(value):
+    if not value:
+        return None
+    try:
+        raw = str(value).strip().replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+        return parsed.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _product_offer_is_live(product: dict, at=None) -> bool:
+    if not product or not bool(product.get("offer_active")):
+        return False
+    at = at or utc_now()
+    starts = _parse_offer_datetime(product.get("offer_start_at"))
+    ends = _parse_offer_datetime(product.get("offer_end_at"))
+    if starts and at < starts:
+        return False
+    if ends and at > ends:
+        return False
+    return True
 
 
 def _variant_price(product: dict, variant: dict) -> dict:
+    """Mirror the website's authoritative offer pricing calculation."""
     base = max(0.0, float(variant.get("price", 0) or 0))
-    regular = max(0.0, float(variant.get("regular_price", 0) or 0))
-    # Apply an offer only when its configured window is active and regular price is higher.
-    live = bool(product.get("offer_active"))
-    start = product.get("offer_start_at")
-    end = product.get("offer_end_at")
-    now = utc_now()
-    try:
-        if start:
-            dt = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
-            live = live and (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt) <= now
-        if end:
-            dt = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
-            live = live and (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt) >= now
-    except ValueError:
-        live = False
-    offered = live and regular > base
-    effective = base
-    if product.get("offer_active") and regular > base and not live:
-        effective = regular
-    elif not offered:
-        regular = effective
+    reference = max(0.0, float(variant.get("regular_price", 0) or 0))
+    live = _product_offer_is_live(product)
+    valid_offer = live and reference > base
+    if product.get("offer_active") and reference > 0 and not live:
+        effective = reference
+    elif valid_offer:
+        effective = base
+    else:
+        effective = base
+        reference = base
     return {
         "price": round(effective, 2),
-        "regular_price": round(regular if offered or (product.get("offer_active") and regular > effective) else effective, 2),
-        "offer_applied": offered,
-        "discount": round(max(0, regular - effective), 2) if offered else 0,
-        "offer_label": str(product.get("offer_label") or "Offer") if offered else "",
+        "regular_price": round(reference if valid_offer or (product.get("offer_active") and reference > base) else effective, 2),
+        "offer_applied": bool(valid_offer),
+        "discount": round(max(0.0, reference - effective), 2) if valid_offer else 0.0,
+        "discount_percent": round((reference - effective) * 100 / reference) if valid_offer and reference else 0,
+        "offer_label": str(product.get("offer_label") or "Festival Offer") if valid_offer else "",
     }
-
 
 def _json_order(order: dict) -> dict:
     if not order:
@@ -147,21 +174,46 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
     delivery_settings = await db.settings.find_one({"key": "delivery"}) or {"enabled": False, "charge": 0}
     delivery = float(delivery_settings.get("charge", 0) or 0) if delivery_settings.get("enabled", False) else 0.0
 
-    coupon_code = ""
+    coupon_code = str(body.coupon_code or "").strip().upper()
     coupon_snapshot = None
     coupon_discount = 0.0
-    if body.notes and body.notes.strip().lower().startswith("coupon:"):
-        coupon_code = body.notes.split(":", 1)[1].strip().upper()
-    # Coupon support is intentionally not inferred from client totals. Checkout's existing
-    # request model has no coupon field; a later UI/API change can pass coupon_code explicitly.
+    if coupon_code:
+        coupon = await db.coupons.find_one({"code": coupon_code, "active": True})
+        if not coupon:
+            raise HTTPException(400, "Coupon not found or inactive")
+        if subtotal < float(coupon.get("min_subtotal", 0) or 0):
+            raise HTTPException(400, f"Minimum order value is ₹{float(coupon.get('min_subtotal', 0) or 0):.0f}")
+        if int(coupon.get("used_count", 0) or 0) >= int(coupon.get("max_uses", 1) or 1):
+            raise HTTPException(400, "Coupon usage limit reached")
+        now_text = utc_now().isoformat()
+        if coupon.get("starts_at") and str(coupon["starts_at"]) > now_text:
+            raise HTTPException(400, "Coupon is not active yet")
+        if coupon.get("ends_at") and str(coupon["ends_at"]) < now_text:
+            raise HTTPException(400, "Coupon has expired")
+        value = float(coupon.get("discount_value", 0) or 0)
+        if coupon.get("discount_type") == "percent":
+            coupon_discount = subtotal * value / 100
+        else:
+            coupon_discount = value
+        if coupon.get("max_discount") is not None:
+            coupon_discount = min(coupon_discount, float(coupon["max_discount"]))
+        coupon_discount = min(coupon_discount, subtotal)
+        coupon_snapshot = {
+            "code": coupon_code,
+            "discount": round(coupon_discount, 2),
+            "discount_type": coupon.get("discount_type"),
+            "discount_value": coupon.get("discount_value"),
+        }
 
     shipping = body.shipping.model_dump()
     customer_name = _user_name(user, account)
     phone = str(account.get("phone") or "").strip()
-    if not phone:
-        raise HTTPException(400, "Add a valid mobile number to your account before placing an order")
+    if not re.fullmatch(r"[6-9]\d{9}", phone):
+        raise HTTPException(400, "Your account does not have a valid mobile number. Please update it before placing an order.")
     shipping["name"] = customer_name
     shipping["phone"] = phone
+    shipping["label"] = str(shipping.get("label") or "Home")
+    shipping["state"] = str(shipping.get("state") or "Telangana")
     if not shipping.get("address") or not shipping.get("city") or not shipping.get("pincode"):
         raise HTTPException(400, "Complete delivery address required")
 
@@ -206,6 +258,8 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
         doc["razorpay_order_id"] = razorpay_order["id"]
 
     result = await db.orders.insert_one(doc)
+    if coupon_snapshot:
+        await db.coupons.update_one({"code": coupon_code}, {"$inc": {"used_count": 1}})
     # The website handles shipment creation manually from its admin workflow.
     # Do not auto-create a Shiprocket shipment from the app.
     try:
@@ -276,9 +330,10 @@ async def verify_payment(body: RazorpayVerify, user: dict = Depends(get_current_
 
     now = utc_now()
     await db.orders.update_one(
-        {"_id": order["_id"], "user_id": user_id, "payment_status": "payment_pending"},
+        {"_id": order["_id"], "user_id": user_id, "payment_method": "razorpay", "razorpay_order_id": body.razorpay_order_id, "payment_status": "payment_pending", "status": "payment_pending"},
         {
             "$set": {
+                "payment_id": body.razorpay_payment_id,
                 "razorpay_payment_id": body.razorpay_payment_id,
                 "payment_status": "paid",
                 "payment_verified_at": now,
