@@ -125,10 +125,6 @@ async def login(request: Request, body: UserLogin):
     if user.get("role") == "admin":
         raise HTTPException(403, "Administrator sign-in must use the website admin security verification.")
 
-    if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL.lower() and user.get("role") != "admin":
-        await db.users.update_one({"_id": user["_id"]}, {"$set": {"role": "admin"}})
-        user["role"] = "admin"
-
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_login": datetime.now(timezone.utc)}})
     user = await db.users.find_one({"_id": user["_id"]})
     send_email(email, "Login Alert - Amma Home Foods", f"Hi {_user_name(user) or 'Customer'},\n\nYou logged in successfully.")
@@ -173,8 +169,6 @@ async def google_login(request: Request, body: dict):
             updates["provider"] = "google"
         if info.get("picture") and not user.get("picture"):
             updates["picture"] = info["picture"]
-        if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL.lower():
-            updates["role"] = "admin"
         await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
         user.update(updates)
 
