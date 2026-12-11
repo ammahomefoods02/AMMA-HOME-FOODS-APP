@@ -1,4 +1,6 @@
-﻿import React, {
+﻿import { API } from "@/lib/api";
+
+import React, {
   createContext,
   useCallback,
   useContext,
@@ -464,13 +466,11 @@ export const AuthProvider: React.FC<{
       }
 
       try {
-        const apiUrl =
-          import.meta.env
-            .VITE_API_URL || "";
+        const apiUrl = API;
 
         const response =
           await fetch(
-            `${apiUrl}/orders/mine`,
+            `${apiUrl}/orders`,
             {
               method: "GET",
 
@@ -607,9 +607,7 @@ export const AuthProvider: React.FC<{
         password: string
       ): Promise<boolean> => {
         try {
-          const apiUrl =
-            import.meta.env
-              .VITE_API_URL || "";
+          const apiUrl = API;
 
           const response =
             await fetch(
@@ -707,9 +705,7 @@ export const AuthProvider: React.FC<{
         password: string
       ): Promise<boolean> => {
         try {
-          const apiUrl =
-            import.meta.env
-              .VITE_API_URL || "";
+          const apiUrl = API;
 
           const response =
             await fetch(
@@ -879,9 +875,7 @@ export const AuthProvider: React.FC<{
       async () => {
         try {
           if (user?.email) {
-            const apiUrl =
-              import.meta.env
-                .VITE_API_URL || "";
+            const apiUrl = API;
 
             await fetch(
               `${apiUrl}/auth/logout`,
