@@ -35,6 +35,15 @@ def _user_oid(user: dict) -> ObjectId:
     return ObjectId(value)
 
 
+def _normalize_indian_mobile(phone: str) -> str:
+    digits = re.sub(r"\\D", "", str(phone or ""))
+    if digits.startswith("91") and len(digits) == 12:
+        return digits
+    if len(digits) == 10 and digits[0] in "6789":
+        return "91" + digits
+    return ""
+
+
 def _user_name(user: dict, record: dict) -> str:
     return str(record.get("name") or record.get("full_name") or user.get("name") or user.get("full_name") or user.get("email") or "Customer")
 
