@@ -43,13 +43,21 @@ def order_number():
 
 
 def serialize_order(order: dict) -> dict:
-    if not order:
-        return order
+    """Convert MongoDB ObjectIds recursively for JSON responses."""
 
-    if "_id" in order:
-        order["_id"] = str(order["_id"])
+    def convert(value):
+        if isinstance(value, ObjectId):
+            return str(value)
 
-    return order
+        if isinstance(value, dict):
+            return {key: convert(item) for key, item in value.items()}
+
+        if isinstance(value, (list, tuple)):
+            return [convert(item) for item in value]
+
+        return value
+
+    return convert(order)
 
 
 def get_user_name(user: dict) -> str:
