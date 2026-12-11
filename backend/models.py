@@ -48,7 +48,7 @@ class CartItem(BaseModel):
     product_id: str
     weight: str
     price: int
-    quantity: int = 1
+    quantity: int = Field(default=1, ge=1)
 
 class ShippingDetails(BaseModel):
     name: str
