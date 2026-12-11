@@ -1,8 +1,7 @@
 import type { Product } from "@/data/products";
+import { API } from "@/lib/api";
 
-const API_URL = String(
-  import.meta.env.VITE_API_URL || ""
-).replace(/\/$/, "");
+const API_URL = API;
 
 type ApiProduct = {
   id?: string;
