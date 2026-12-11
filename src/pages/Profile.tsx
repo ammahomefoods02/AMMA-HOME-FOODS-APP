@@ -85,11 +85,7 @@ export default function Profile() {
    * Only this account sees the Admin Panel button.
    * Backend authorization must still protect all admin APIs.
    */
-  const isAllowedAdmin =
-  String(user.email || "")
-    .trim()
-    .toLowerCase() ===
-  "ammahomefoods02@gmail.com";
+  const isAllowedAdmin = Boolean(user.isAdmin);
 
   const menuItems = [
     {

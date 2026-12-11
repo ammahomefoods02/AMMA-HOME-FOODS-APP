@@ -14,7 +14,7 @@ def create_order(amount_rupees: int, receipt: str):
     client = get_client()
     if not client:
         return None
-    return client.order.create({"amount": int(amount_rupees) * 100, "currency": "INR", "receipt": receipt})
+    return client.order.create({"amount": int(round(float(amount_rupees) * 100)), "currency": "INR", "receipt": receipt})
 
 
 def verify_signature(order_id: str, payment_id: str, signature: str) -> bool:

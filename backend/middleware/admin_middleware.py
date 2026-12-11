@@ -1,11 +1,11 @@
 from fastapi import Depends, HTTPException
 from middleware.auth_middleware import get_current_user
-from config import settings
 
 
 async def get_admin_user(user: dict = Depends(get_current_user)):
-    email = str(user.get("email", "")).strip().lower()
+    # Authorization must come from the verified account role, never an email match.
+    # The app's customer authentication flow must not bypass website admin verification.
     role = str(user.get("role", "")).strip().lower()
-    if role == "admin" or (settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL):
+    if role == "admin":
         return user
     raise HTTPException(status_code=403, detail="Admin access only")

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from motor.motor_asyncio import AsyncIOMotorClient
+from bson import ObjectId
 from config import settings
 from middleware.auth_middleware import get_current_user
 from utils.notification_service import tracking_notifications
@@ -80,7 +81,13 @@ async def shiprocket_webhook(request: Request):
 async def track_awb(awb_code: str, user: dict = Depends(get_current_user)):
     from utils.shiprocket_service import track_shiprocket_awb
     awb_code = str(awb_code or "").strip()
-    order = await db.orders.find_one({"awb_code": awb_code, "user_id": str(user["sub"])})
+    user_id = str(user.get("sub") or "")
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(401, "Invalid account identity")
+    order = await db.orders.find_one({
+        "awb_code": awb_code,
+        "$or": [{"user_id": ObjectId(user_id)}, {"user_id": user_id}],
+    })
     if not order: raise HTTPException(404, "AWB not found for this account")
     result = track_shiprocket_awb(awb_code)
     if not result.get("success"): raise HTTPException(502, "Unable to load live shipment tracking")

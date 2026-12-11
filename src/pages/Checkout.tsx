@@ -21,6 +21,7 @@ import {
 
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { API } from "@/lib/api";
 
 type SavedAddress = {
   _id?: string;
@@ -148,8 +149,7 @@ export default function Checkout() {
   const [selectedAddressIndex, setSelectedAddressIndex] =
     useState<number | null>(null);
 
-  const apiUrl =
-    import.meta.env.VITE_API_URL || "";
+  const apiUrl = API;
   /*
    * Order success sound
    *
@@ -198,7 +198,7 @@ export default function Checkout() {
 
       try {
         const response = await fetch(
-          `${apiUrl}/addresses`,
+          `${apiUrl}/addresses/${user.id}`,
           { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
         );
 
@@ -294,6 +294,7 @@ export default function Checkout() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
           },
           body: JSON.stringify({
             user_id: user.id,

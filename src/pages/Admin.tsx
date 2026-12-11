@@ -8,6 +8,7 @@ import {
   KeyRound, MessagesSquare, Monitor, ChevronDown, Sparkles, X
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import type { Product } from "@/data/products";
 import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
 import "@/style.css";
