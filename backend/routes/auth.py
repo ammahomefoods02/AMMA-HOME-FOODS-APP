@@ -121,6 +121,8 @@ async def login(request: Request, body: UserLogin):
     user = await db.users.find_one({"email": email})
     if not user or not _verify_existing_password(user, body.password):
         raise HTTPException(401, "Invalid credentials")
+    if user.get("role") == "admin":
+        raise HTTPException(403, "Administrator sign-in must use the website admin security verification.")
 
     if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL.lower() and user.get("role") != "admin":
         await db.users.update_one({"_id": user["_id"]}, {"$set": {"role": "admin"}})
@@ -150,6 +152,8 @@ async def google_login(request: Request, body: dict):
         raise HTTPException(400, "Google account email missing")
 
     user = await db.users.find_one({"email": email})
+    if user and user.get("role") == "admin":
+        raise HTTPException(403, "Administrator sign-in must use the website admin security verification.")
     now = datetime.now(timezone.utc)
     if not user:
         user = _website_user(
