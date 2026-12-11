@@ -183,7 +183,7 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
             raise HTTPException(400, "Coupon not found or inactive")
         if subtotal < float(coupon.get("min_subtotal", 0) or 0):
             raise HTTPException(400, f"Minimum order value is ₹{float(coupon.get('min_subtotal', 0) or 0):.0f}")
-        if int(coupon.get("used_count", 0) or 0) >= int(coupon.get("max_uses", 1) or 1):
+        if int(coupon.get("used_count", 0) or 0) >= int(coupon.get("max_uses", 1)):
             raise HTTPException(400, "Coupon usage limit reached")
         now_text = utc_now().isoformat()
         if coupon.get("starts_at") and str(coupon["starts_at"]) > now_text:
