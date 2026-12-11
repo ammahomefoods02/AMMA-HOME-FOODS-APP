@@ -36,7 +36,7 @@ def _user_oid(user: dict) -> ObjectId:
 
 
 def _normalize_indian_mobile(phone: str) -> str:
-    digits = re.sub(r"\\D", "", str(phone or ""))
+    digits = re.sub(r"\D", "", str(phone or ""))
     if digits.startswith("91") and len(digits) == 12:
         return digits
     if len(digits) == 10 and digits[0] in "6789":
@@ -263,8 +263,8 @@ async def place_order(body: OrderCreate, user: dict = Depends(get_current_user))
 
     shipping = body.shipping.model_dump()
     customer_name = _user_name(user, account)
-    phone = str(account.get("phone") or "").strip()
-    if not re.fullmatch(r"[6-9]\d{9}", phone):
+    phone = _normalize_indian_mobile(str(account.get("phone") or ""))
+    if not phone:
         raise HTTPException(400, "Your account does not have a valid mobile number. Please update it before placing an order.")
     shipping["name"] = customer_name
     shipping["phone"] = phone
