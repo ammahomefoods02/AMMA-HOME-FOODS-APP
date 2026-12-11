@@ -188,7 +188,7 @@ async def customers(admin: dict = Depends(get_admin_user)):
         u.pop("admin_2fa_recovery_hashes", None)
         uid = str(u.get("_id"))
         orders_count = await db.orders.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
-        addresses_count = await db.addresses.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
+        addresses_count = await db.addresses.count_documents({"$or": [{"user_id": u["_id"]}, {"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
         result.append({**jsonable(u), "orders_count": orders_count, "addresses_count": addresses_count})
     return result
 
@@ -232,7 +232,17 @@ async def collection(collection: str, admin: dict = Depends(get_admin_user)):
     allowed = {"addresses", "admins", "messages", "password_otps", "sessions", "signup_otps", "users", "campaigns", "email_logs"}
     if collection not in allowed:
         raise HTTPException(400, "Collection not available")
-    return [jsonable(x) async for x in db[collection].find().sort([("created_at", -1), ("createdAt", -1)]).limit(500)]
+    records = [x async for x in db[collection].find().sort([("created_at", -1), ("createdAt", -1)]).limit(500)]
+    if collection in {"users", "admins"}:
+        for record in records:
+            for key in ("password_hash", "password", "token", "access_token", "refresh_token",
+                        "admin_2fa_secret", "admin_2fa_pending_secret", "admin_2fa_recovery_hashes"):
+                record.pop(key, None)
+    if collection in {"password_otps", "signup_otps"}:
+        for record in records:
+            for key in ("otp", "otp_hash", "code", "token", "password_hash", "password"):
+                record.pop(key, None)
+    return [jsonable(x) for x in records]
 
 
 @router.get("/collections/{collection}")
