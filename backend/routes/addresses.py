@@ -68,7 +68,7 @@ async def add_address(body: AddressBody, user: dict = Depends(get_current_user))
         "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
     }
     if body.is_default:
-        await db.addresses.update_many({"user_id": user_oid}, {"$set": {"is_default": False}})
+        await db.addresses.update_many({"$or": [{"user_id": user_oid}, {"user_id": str(user_oid)}]}, {"$set": {"is_default": False}})
         doc["is_default"] = True
     result = await db.addresses.insert_one(doc)
     doc["_id"] = result.inserted_id
@@ -81,7 +81,7 @@ async def get_addresses(user_id: str, user: dict = Depends(get_current_user)):
     if str(user_oid) != user_id:
         raise HTTPException(403, "Address access denied")
     addresses = []
-    async for address in db.addresses.find({"user_id": user_oid}).sort("is_default", -1):
+    async for address in db.addresses.find({"$or": [{"user_id": user_oid}, {"user_id": str(user_oid)}]}).sort("is_default", -1):
         addresses.append(_serialize(address))
     return {"addresses": addresses}
 
@@ -93,7 +93,7 @@ async def update_address(address_id: str, body: AddressBody, user: dict = Depend
         raise HTTPException(400, "Invalid address")
     if body.user_id and str(user_oid) != body.user_id:
         raise HTTPException(403, "Address does not belong to this account")
-    query = {"_id": ObjectId(address_id), "user_id": user_oid}
+    query = {"_id": ObjectId(address_id), "$or": [{"user_id": user_oid}, {"user_id": str(user_oid)}]}
     existing = await db.addresses.find_one(query)
     if not existing:
         raise HTTPException(404, "Address not found")
@@ -118,7 +118,7 @@ async def delete_address(address_id: str, user: dict = Depends(get_current_user)
     user_oid = _oid(user)
     if not ObjectId.is_valid(address_id):
         raise HTTPException(400, "Invalid address")
-    result = await db.addresses.delete_one({"_id": ObjectId(address_id), "user_id": user_oid})
+    result = await db.addresses.delete_one({"_id": ObjectId(address_id), "$or": [{"user_id": user_oid}, {"user_id": str(user_oid)}]})
     if not result.deleted_count:
         raise HTTPException(404, "Address not found")
     return {"message": "Address deleted"}
