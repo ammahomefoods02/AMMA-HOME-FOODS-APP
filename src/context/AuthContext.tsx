@@ -874,34 +874,7 @@ export const AuthProvider: React.FC<{
     useCallback(
       async () => {
         try {
-          if (user?.email) {
-            const apiUrl = API;
-
-            await fetch(
-              `${apiUrl}/auth/logout`,
-              {
-                method: "POST",
-
-                headers: {
-                  "Content-Type":
-                    "application/json",
-                },
-
-                body: JSON.stringify({
-                  email:
-                    user.email,
-
-                  name:
-                    user.name,
-                }),
-              }
-            );
-          }
-        } catch (error) {
-          console.error(
-            "Logout error:",
-            error
-          );
+          // The app uses stateless JWTs; clearing the local token ends this device session.
         } finally {
 
           localStorage.removeItem(
