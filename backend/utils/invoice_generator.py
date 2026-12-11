@@ -76,10 +76,16 @@ def create_order_pdf(order: dict, filename: str, title: str) -> str:
         c.drawString(60, y, name[:42]); c.drawString(350, y, str(qty)); c.drawString(405, y, _money(price)); c.drawString(480, y, _money(line_total)); y -= 18
         if y < 90:
             c.showPage(); _header(c, title); y = 680; c.setFont("Helvetica", 9)
-    delivery = float(order.get("delivery_fee") if order.get("delivery_fee") is not None else BUSINESS["delivery"])
-    grand = float(order.get("total_amount") or order.get("total") or subtotal + delivery)
+    delivery_value = order.get("delivery_charge")
+    if delivery_value is None:
+        delivery_value = order.get("delivery_fee")
+    delivery = float(delivery_value if delivery_value is not None else BUSINESS["delivery"])
+    discount = float(order.get("discount") or 0)
+    grand = float(order.get("total_amount") or order.get("total") or subtotal - discount + delivery)
     y -= 8; c.setFont("Helvetica-Bold", 9)
     c.drawRightString(535, y, f"Subtotal: {_money(subtotal)}"); y -= 14
+    if discount:
+        c.drawRightString(535, y, f"Discount: -{_money(discount)}"); y -= 14
     c.drawRightString(535, y, f"Delivery: {_money(delivery)}"); y -= 14
     c.drawRightString(535, y, f"Grand Total: {_money(grand)}"); y -= 28
     c.setFont("Helvetica", 8); c.drawString(60, y, "GST/FSSAI details as configured by the business. This receipt is generated electronically.")
