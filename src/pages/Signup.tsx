@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { API } from "@/lib/api";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -50,7 +51,7 @@ export default function Signup() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/send-signup-otp`,
+        `${API}/auth/send-signup-otp`,
         {
           method: "POST",
           headers: {
