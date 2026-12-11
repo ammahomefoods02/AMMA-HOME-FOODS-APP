@@ -48,7 +48,7 @@ def _user_name(user: dict) -> str:
 
 def _user_response(user: dict) -> dict:
     email = str(user.get("email", "")).strip().lower()
-    role = user.get("role") or ("admin" if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL.lower() else "customer")
+    role = user.get("role") or "customer"
     return {
         "id": str(user["_id"]),
         "_id": str(user["_id"]),
@@ -57,7 +57,7 @@ def _user_response(user: dict) -> dict:
         "name": _user_name(user),
         "full_name": _user_name(user),
         "picture": user.get("picture", user.get("avatar", "")),
-        "is_admin": role == "admin" or (bool(settings.ADMIN_EMAIL) and email == settings.ADMIN_EMAIL.lower()),
+        "is_admin": role == "admin",
         "role": role,
     }
 
@@ -84,7 +84,8 @@ def _website_user(name: str, email: str, phone: str, password_hash: str | None =
         "name": name.strip(),
         "email": email.strip().lower(),
         "phone": phone.strip(),
-        "role": "admin" if settings.ADMIN_EMAIL and email.strip().lower() == settings.ADMIN_EMAIL.lower() else "customer",
+        # App registration must never grant administrator privileges from an email match.
+        "role": "customer",
         "provider": provider,
         "email_verified": provider == "google",
         "email_verified_at": now if provider == "google" else None,
