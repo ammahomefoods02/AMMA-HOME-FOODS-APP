@@ -1,4 +1,6 @@
-﻿const WEBSITE_API = "https://api.ammahomepickles.in/api";
+const APP_API = "https://amma-home-foods-app.onrender.com";
+
+export const API = APP_API;
 
 const configured = String(import.meta.env.VITE_API_URL || "")
   .trim()
