@@ -24,6 +24,7 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "@/context/AuthContext";
+import { API } from "@/lib/api";
 import BottomNav from "@/components/BottomNav";
 
 
@@ -155,9 +156,7 @@ export default function TrackOrder() {
   const [error, setError] =
     useState("");
 
-  const apiUrl =
-    import.meta.env.VITE_API_URL ||
-    "";
+  const apiUrl = API;
 
 
   useEffect(() => {
