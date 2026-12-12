@@ -1,4 +1,7 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
+import { apiJson } from "@/lib/api";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -30,6 +33,118 @@ export default function Profile() {
   const [phoneDraft, setPhoneDraft] = useState("");
   const [editingPhone, setEditingPhone] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
+  const [pushState, setPushState] = useState("");
+  const [androidPushEnabled, setAndroidPushEnabled] = useState(false);
+  const [marketingPushOptIn, setMarketingPushOptIn] = useState(false);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    setAndroidPushEnabled(Boolean(localStorage.getItem("android_fcm_token")));
+    let active = true;
+    let registrationListener: { remove: () => Promise<void> } | undefined;
+    let errorListener: { remove: () => Promise<void> } | undefined;
+
+    void PushNotifications.addListener("registration", async ({ value }) => {
+      const pending = localStorage.getItem("android_push_pending_preferences");
+      if (!pending || !value) return;
+      try {
+        const preferences = JSON.parse(pending) as {
+          order_updates_opt_in: boolean;
+          marketing_opt_in: boolean;
+        };
+        await apiJson("/push/android/register", {
+          method: "POST",
+          body: JSON.stringify({ token: value, ...preferences }),
+        });
+        localStorage.setItem("android_fcm_token", value);
+        localStorage.removeItem("android_push_pending_preferences");
+        if (active) {
+          setAndroidPushEnabled(true);
+          setPushState("Android notifications are enabled.");
+        }
+      } catch (error) {
+        if (active) setPushState(error instanceof Error ? error.message : "Unable to save notification settings.");
+      }
+    }).then((handle) => {
+      registrationListener = handle;
+      if (!active) void handle.remove();
+    });
+
+    void PushNotifications.addListener("registrationError", ({ error }) => {
+      if (active) setPushState(error?.message || "Android notification registration failed.");
+    }).then((handle) => {
+      errorListener = handle;
+      if (!active) void handle.remove();
+    });
+
+    return () => {
+      active = false;
+      void registrationListener?.remove();
+      void errorListener?.remove();
+    };
+  }, []);
+
+  const enableAndroidPush = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      setPushState("Push notifications can be enabled from the Android app.");
+      return;
+    }
+    try {
+      let permission = await PushNotifications.checkPermissions();
+      if (permission.receive !== "granted") {
+        permission = await PushNotifications.requestPermissions();
+      }
+      if (permission.receive !== "granted") {
+        throw new Error("Notification permission was not granted. You can enable it in Android app settings.");
+      }
+      localStorage.setItem("android_push_pending_preferences", JSON.stringify({
+        order_updates_opt_in: true,
+        marketing_opt_in: marketingPushOptIn,
+      }));
+      setPushState("Registering this device…");
+      await PushNotifications.register();
+    } catch (error) {
+      setPushState(error instanceof Error ? error.message : "Unable to enable Android notifications.");
+    }
+  };
+
+  const disableAndroidPush = async () => {
+    const token = localStorage.getItem("android_fcm_token");
+    try {
+      if (token) {
+        await apiJson("/push/android/unregister", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        });
+      }
+      await PushNotifications.unregister();
+      localStorage.removeItem("android_fcm_token");
+      localStorage.removeItem("android_push_pending_preferences");
+      setAndroidPushEnabled(false);
+      setPushState("Android notifications have been turned off.");
+    } catch (error) {
+      setPushState(error instanceof Error ? error.message : "Unable to turn off notifications.");
+    }
+  };
+
+  const updateMarketingPushPreference = async (checked: boolean) => {
+    setMarketingPushOptIn(checked);
+    const token = localStorage.getItem("android_fcm_token");
+    if (!token || !Capacitor.isNativePlatform()) return;
+    try {
+      await apiJson("/push/android/register", {
+        method: "POST",
+        body: JSON.stringify({
+          token,
+          order_updates_opt_in: true,
+          marketing_opt_in: checked,
+        }),
+      });
+      setPushState("Notification preferences updated.");
+    } catch (error) {
+      setPushState(error instanceof Error ? error.message : "Unable to update notification preferences.");
+    }
+  };
 
   if (!user) {
     return (
@@ -285,6 +400,49 @@ export default function Profile() {
               </button>
             </div>
           </div>
+        )}
+      </section>
+
+      <section className="mx-4 mt-4 rounded-[1.5rem] border border-white bg-white/90 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+        <div>
+          <p className="text-sm font-bold text-[#293a30]">Android notifications</p>
+          <p className="mt-1 text-xs leading-5 text-[#7b857d]">
+            Receive important order-status updates on this device. You can turn notifications off anytime.
+          </p>
+        </div>
+        {Capacitor.isNativePlatform() ? (
+          <div className="mt-3">
+            <label className="flex items-start gap-2 text-xs leading-5 text-[#536159]">
+              <input
+                type="checkbox"
+                checked={marketingPushOptIn}
+                onChange={(event) => void updateMarketingPushPreference(event.target.checked)}
+                className="mt-1"
+              />
+              Also receive promotional offers and festival updates.
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void enableAndroidPush()}
+                className="min-h-[42px] rounded-xl bg-[#1f5b3a] px-4 text-xs font-semibold text-white"
+              >
+                {androidPushEnabled ? "Refresh settings" : "Enable notifications"}
+              </button>
+              {androidPushEnabled && (
+                <button
+                  type="button"
+                  onClick={() => void disableAndroidPush()}
+                  className="min-h-[42px] rounded-xl border border-[#dfe5de] px-4 text-xs font-semibold text-[#536159]"
+                >
+                  Turn off
+                </button>
+              )}
+            </div>
+            {pushState && <p className="mt-2 text-xs text-[#39764d]">{pushState}</p>}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-[#7b857d]">Open the installed Android app to manage device notifications.</p>
         )}
       </section>
 
