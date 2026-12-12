@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "./CampaignSuite.css";
-import { Smartphone, apiJson } from "@/lib/api";
+import { apiJson } from "@/lib/api";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -27,6 +27,7 @@ import {
   Save,
   Send,
   Sparkles,
+  Smartphone,
   Tag,
   Trash2,
   Upload,
