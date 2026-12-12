@@ -568,7 +568,6 @@ export const AuthProvider: React.FC<{
       clearAccessToken();
       localStorage.removeItem("amma-orders");
       localStorage.removeItem("signup-password");
-      clearAccessToken();
       setUser(null);
       setOrders([]);
     }
