@@ -4,6 +4,7 @@ import uuid
 import secrets
 import re
 from pydantic import BaseModel, EmailStr, Field
+from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Request, Header, Depends
 from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
@@ -88,7 +89,7 @@ async def current_customer_profile(user: dict = Depends(get_current_user)):
     account_id = str(user.get("sub") or "").strip()
     if not account_id:
         raise HTTPException(401, "Invalid account identity")
-    account = await db.users.find_one({"_id": __import__("bson").ObjectId(account_id)})
+    account = await db.users.find_one({"_id": ObjectId(account_id)})
     if not account:
         raise HTTPException(404, "Customer account not found")
     _require_customer(account)
