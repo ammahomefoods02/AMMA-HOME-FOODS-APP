@@ -8,34 +8,24 @@
   :root {
     --background: 48 28% 97%;
     --foreground: 145 21% 16%;
-
     --card: 0 0% 100%;
     --card-foreground: 145 21% 16%;
-
     --popover: 0 0% 100%;
     --popover-foreground: 145 21% 16%;
-
     --primary: 145 48% 26%;
     --primary-foreground: 45 50% 98%;
-
     --secondary: 110 22% 92%;
     --secondary-foreground: 145 35% 22%;
-
     --muted: 60 12% 94%;
     --muted-foreground: 145 8% 46%;
-
     --accent: 41 67% 58%;
     --accent-foreground: 145 26% 15%;
-
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
-
     --border: 120 12% 88%;
     --input: 120 12% 88%;
     --ring: 145 48% 26%;
-
     --radius: 1rem;
-
     --brand-brown: 145 38% 18%;
     --brand-golden: 41 67% 58%;
     --brand-cream: 48 40% 95%;
@@ -44,7 +34,6 @@
     --brand-orange: 32 74% 52%;
     --success: 145 50% 36%;
     --success-foreground: 0 0% 100%;
-
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
     --sidebar-primary: 240 5.9% 10%;
@@ -61,27 +50,39 @@
     @apply border-border;
   }
 
+  /*
+   * Keep the document as the single vertical scroll container.
+   * A body-level overflow:auto can trap scrolling in Android WebView,
+   * especially when the app is wrapped by fixed-position navigation.
+   */
   html {
     min-height: 100%;
+    height: auto;
+    overflow-x: clip;
+    overflow-y: auto;
     background: hsl(var(--background));
-  }
-
-  #root {
-    min-height: 100dvh;
+    -webkit-overflow-scrolling: touch;
   }
 
   body {
     @apply bg-background text-foreground;
+    margin: 0;
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
     font-family: 'DM Sans', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    min-height: 100dvh;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
+    touch-action: pan-y;
     user-select: none;
+  }
+
+  #root {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+    touch-action: pan-y;
   }
 
   button,
