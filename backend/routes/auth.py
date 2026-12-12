@@ -216,7 +216,9 @@ async def google_login(request: Request, body: dict):
     email = str(info.get("email", "")).strip().lower()
     if not email:
         raise HTTPException(400, "Google account email missing")
-    user = await db.users.find_one({"email": email})
+    user = await db.users.find_one({"email": email}) or await db.users.find_one(
+        {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}
+    )
     if user:
         _require_customer(user)
         updates = {"google": True, "is_verified": True, "email_verified": True}
