@@ -12,6 +12,8 @@ import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
 import "@/style.css";
 
+type Product = Record<string, any>;
+
 const api = async <T = any>(path: string, options: RequestInit = {}): Promise<T> => apiJson<T>(path, options);
 const apiBlob = async (path: string, options: RequestInit = {}): Promise<Blob> => {
   const r = await apiFetch(path, options);
