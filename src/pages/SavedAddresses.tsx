@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
+import { apiJson } from "@/lib/api";
 
 type Address = {
   _id?: string;
@@ -56,16 +57,16 @@ export default function SavedAddresses() {
   const [form, setForm] = useState<Address>(emptyAddress);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const API = import.meta.env.VITE_MOBILE_API_URL;
-
   const loadAddresses = async () => {
     if (!user?.id) return;
 
-    const token = localStorage.getItem("token");
-    const res = await fetch(`${API}/addresses`, { headers: { Authorization: `Bearer ${token}` } });
-    const data = await res.json();
-
-    setAddresses(Array.isArray(data) ? data : []);
+    try {
+      const data = await apiJson<unknown>("/addresses");
+      setAddresses(Array.isArray(data) ? data as Address[] : []);
+    } catch (error) {
+      console.error("Unable to load saved addresses:", error);
+      setAddresses([]);
+    }
   };
 
   useEffect(() => {
@@ -119,28 +120,27 @@ export default function SavedAddresses() {
     }
 
     const payload = {
-      ...form,
-      user_id: user.id,
+      label: "Home",
+      name: form.name,
+      phone: form.phone,
+      address: form.address,
+      city: form.city,
+      state: form.state || "Telangana",
+      pincode: form.pincode,
     };
 
-    const url = editingId
-      ? `${API}/addresses/${editingId}`
-      : `${API}/addresses/`;
-
-    const method = editingId ? "PUT" : "POST";
-
-    const res = await fetch(url, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
+    try {
+      const saved = await apiJson<Address>(
+        editingId ? `/addresses/${editingId}` : "/addresses",
+        {
+          method: editingId ? "PUT" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
+      if (!saved?._id) throw new Error("The server did not return the saved address.");
+    } catch (error) {
       toast({
-        title: "Failed to save address",
+        title: error instanceof Error ? error.message : "Failed to save address",
         variant: "destructive",
       });
       return;
@@ -170,10 +170,15 @@ export default function SavedAddresses() {
   const deleteAddress = async (id?: string) => {
     if (!id) return;
 
-    await fetch(`${API}/addresses/${id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
-    });
+    try {
+      await apiJson(`/addresses/${id}`, { method: "DELETE" });
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Address could not be deleted",
+        variant: "destructive",
+      });
+      return;
+    }
 
     toast({
       title: "Address deleted",
