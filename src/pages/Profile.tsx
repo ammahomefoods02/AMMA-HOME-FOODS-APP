@@ -382,12 +382,10 @@ export default function Profile() {
 
         <button
           type="button"
-          onClick={() => {
-            logout();
-
-            navigate("/", {
-              replace: true,
-            });
+          onClick={async () => {
+            // Revoke the session and clear local auth before leaving this screen.
+            await logout();
+            navigate("/login", { replace: true });
           }}
           className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-red-100 bg-red-50 text-sm font-semibold text-red-600"
         >
