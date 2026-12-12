@@ -34,9 +34,9 @@ jobs:
           npm install --no-fund --no-progress --no-audit --save-exact react-router-dom@7.18.7 zod@4.6.7
           npm install --no-fund --no-progress --no-audit --save-dev --save-exact vitest@5.1.2 @tailwindcss/typography@0.5.4 typescript-eslint@latest
 
-      - name: Pin patched transitive dependency lines
+      - name: Apply npm's compatible security fixes
         run: |
-          npm pkg set 'overrides.rimraf.glob=15.0.3' 'overrides.tar=8.1.7'
+          npm audit fix --no-fund --no-progress || true
           npm install --package-lock-only --ignore-scripts --no-fund --no-progress
 
       - name: Reinstall and verify the updated lockfile
