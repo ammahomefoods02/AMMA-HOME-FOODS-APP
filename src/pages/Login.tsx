@@ -17,17 +17,13 @@ import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
-const API = String(
-  import.meta.env.VITE_MOBILE_API_URL || ""
-).replace(/\/$/, "");
-
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 export default function Login() {
   const navigate = useNavigate();
 
-  const { login, googleLogin } = useAuth();
+  const { login, googleLogin, user, loading: authLoading } = useAuth();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -38,108 +34,27 @@ export default function Login() {
 
   const completeGoogleLogin = async (idToken: string) => {
     try {
-      if (!API) {
-        throw new Error("VITE_MOBILE_API_URL is not configured.");
-      }
       setLoading(true);
-
-      const res = await fetch(`${API}/auth/google`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          credential: idToken,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          data?.detail ||
-            data?.message ||
-            "Backend Google login failed."
-        );
-      }
-      const rawUser = data?.user;
-      if (
-        data?.requires_2fa ||
-        rawUser?.is_admin === true ||
-        rawUser?.role === "admin"
-      ) {
-        throw new Error(
-          "Admin accounts must use the website admin login with 2FA."
-        );
-      }
-
-      const token = data?.token || data?.access_token;
-
-      if (!token || !data?.user) {
-        throw new Error(
-          "Invalid response received from the server."
-        );
-      }
-
-      const loggedUser = {
-        id: rawUser._id || rawUser.id,
-        full_name:
-          rawUser.name ||
-          rawUser.full_name ||
-          "",
-        email: rawUser.email || "",
-        phone: rawUser.phone || "",
-        is_admin:
-          rawUser.role === "admin" ||
-          rawUser.is_admin === true,
-        access_token: token,
-      };
-
-if (!loggedUser.id || !loggedUser.email) {
-  throw new Error(
-    "Google account information is incomplete."
-  );
-}
-
-localStorage.setItem(
-  "amma-user",
-  JSON.stringify({
-    id: loggedUser.id,
-    name: loggedUser.full_name,
-    email: loggedUser.email,
-    phone: loggedUser.phone,
-    isAdmin: loggedUser.is_admin,
-  })
-);
-
-localStorage.setItem("token", token);
-
-      await googleLogin(loggedUser);
-
-      toast({
-        title: "Google login successful",
-      });
-
-      navigate("/home", {
-        replace: true,
-      });
+      await googleLogin(idToken);
+      toast({ title: "Google login successful" });
+      navigate("/home", { replace: true });
     } catch (error: unknown) {
-  console.error(
-    "Google backend login failed:",
-    error
-  );
-
-  toast({
-    title: "Google Login Failed",
-    description:
-      error instanceof Error
-        ? error.message
-        : "Unable to sign in with Google.",
-    variant: "destructive",
-  });
+      console.error("Google backend login failed:", error);
+      toast({
+        title: "Google Login Failed",
+        description: error instanceof Error ? error.message : "Unable to sign in with Google.",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(user.isAdmin ? "/admin" : "/home", { replace: true });
+    }
+  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     const initializeGoogle = async () => {
@@ -476,6 +391,22 @@ if (hasGoogleCallback) {
                   Sign Up
                 </Link>
               </p>
+
+              <div className="rounded-2xl border border-[#e8d7a4] bg-[#fffaf0] p-3 text-center">
+                <p className="text-xs font-semibold text-[#6b5730]">
+                  Store administrator?
+                </p>
+                <p className="mt-1 text-[10px] leading-5 text-[#82765f]">
+                  Administrator access uses the existing Website Admin login and mandatory 2FA verification.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => window.open("https://www.ammahomepickles.in/login", "_blank", "noopener,noreferrer")}
+                  className="mt-2 text-xs font-bold text-[#39764d] underline underline-offset-2"
+                >
+                  Open Website Admin Login
+                </button>
+              </div>
 
               <div className="flex items-center justify-center gap-2 pt-1 text-[9px] text-[#8a938c]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#39764d]" />
