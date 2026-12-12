@@ -191,7 +191,8 @@ export default function TrackOrder() {
           return;
         }
 
-        const orders = await apiJson<any[]>("/orders/mine");
+        try {
+          const orders = await apiJson<any[]>("/orders/mine");
         if (!Array.isArray(orders)) {
           throw new Error("Unable to load your order history.");
         }
