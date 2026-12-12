@@ -127,6 +127,10 @@ export default function SavedAddresses() {
       city: form.city,
       state: form.state || "Telangana",
       pincode: form.pincode,
+      landmark: form.landmark,
+      lat: form.lat ?? null,
+      lng: form.lng ?? null,
+      is_default: form.is_default,
     };
 
     try {
