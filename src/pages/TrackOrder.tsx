@@ -25,6 +25,7 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
+import { apiJson } from "@/lib/api";
 
 
 type TrackingActivity = {
@@ -155,9 +156,7 @@ export default function TrackOrder() {
   const [error, setError] =
     useState("");
 
-  const apiUrl =
-    import.meta.env.VITE_MOBILE_API_URL ||
-    "";
+
 
 
   useEffect(() => {
@@ -192,53 +191,50 @@ export default function TrackOrder() {
           return;
         }
 
-        const token =
-          localStorage.getItem(
-            "token"
-          );
-
-        if (!token) {
-          navigate(
-            "/login",
-            {
-              replace: true,
-            }
-          );
-
-          return;
+        const orders = await apiJson<any[]>("/orders/mine");
+        if (!Array.isArray(orders)) {
+          throw new Error("Unable to load your order history.");
         }
 
-        if (!silent) {
-          setLoading(true);
-          setError("");
+        const normalizedValue = value.trim().toLowerCase();
+        const order = orders.find((item) =>
+          [
+            item.awb_code,
+            item.awb,
+            item.order_number,
+          ].some((candidate) =>
+            String(candidate || "").trim().toLowerCase() === normalizedValue
+          )
+        );
+
+        if (!order) {
+          throw new Error("No matching shipment was found in your account. Check the AWB or order number.");
         }
 
-        try {
-          const response =
-            await fetch(
-              `${apiUrl}/shiprocket/track/${encodeURIComponent(
-                value
-              )}`,
-              {
-                headers: {
-                  Authorization:
-                    `Bearer ${token}`,
-                },
-              }
-            );
+        const events = Array.isArray(order.tracking_history)
+          ? order.tracking_history
+          : Array.isArray(order.status_history)
+          ? order.status_history
+          : [];
 
-          const data =
-            await response.json();
-
-          if (!response.ok) {
-            throw new Error(
-              data.detail ||
-                "Unable to track shipment."
-            );
-          }
-
-          setTracking(data);
-          setAwb(value);
+        setTracking({
+          success: true,
+          order_number: String(order.order_number || ""),
+          awb_code: String(order.awb_code || order.awb || value),
+          courier_name: String(order.courier_name || order.courier || ""),
+          status: String(order.shiprocket_status || order.status || ""),
+          current_status: String(order.shiprocket_status || order.status || ""),
+          current_location: String(order.current_location || order.tracking_location || ""),
+          estimated_delivery: String(order.estimated_delivery || ""),
+          last_update: String(order.last_tracking_update || order.updated_at || ""),
+          activities: events.map((event: any) => ({
+            activity: String(event.activity || event.status || "Order update"),
+            location: String(event.location || ""),
+            date: String(event.date || event.at || ""),
+            status: String(event.status || ""),
+          })),
+        });
+        setAwb(value);
         } catch (err) {
           if (!silent) {
             setTracking(null);
@@ -257,7 +253,6 @@ export default function TrackOrder() {
       },
       [
         awb,
-        apiUrl,
         navigate,
       ]
     );
