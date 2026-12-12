@@ -43,6 +43,9 @@ class VerifySignupOtpRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^\d{6}$")
 
+class UpdatePhoneRequest(BaseModel):
+    phone: str = Field(pattern=r"^[6-9]\d{9}$")
+
 
 def _user_response(user: dict) -> dict:
     email = str(user.get("email", "")).strip().lower()
@@ -81,6 +84,23 @@ def _token_for(user: dict) -> str:
         "role": data["role"],
         "jti": uuid.uuid4().hex,
     })
+
+
+@router.put("/phone")
+async def update_customer_phone(
+    body: UpdatePhoneRequest,
+    user: dict = Depends(get_current_user),
+):
+    account_id = str(user.get("sub") or "").strip()
+    if not account_id:
+        raise HTTPException(401, "Invalid account identity")
+    result = await db.users.update_one(
+        {"_id": ObjectId(account_id)},
+        {"$set": {"phone": body.phone}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(404, "Customer account not found")
+    return {"phone": body.phone}
 
 
 @router.get("/me")
