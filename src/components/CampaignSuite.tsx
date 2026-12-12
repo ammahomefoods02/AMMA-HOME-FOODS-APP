@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "./CampaignSuite.css";
-import { API } from "@/lib/api";
+import { apiJson } from "@/lib/api";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -41,17 +41,7 @@ const whatsappUrl = (message: string) =>
   `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
 async function req(path: string, opts: any = {}) {
-  const token = localStorage.getItem("token");
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(opts.headers || {}),
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const r = await fetch(`${API}${path}`, { ...opts, headers });
-  const d = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(d?.detail || "Request failed");
-  return d;
+  return apiJson(path, opts);
 }
 
 const formatDate = (value: any) =>
@@ -1103,14 +1093,10 @@ function MediaManager() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const token = localStorage.getItem("token");
-      const r = await fetch(`${API}/admin/campaigns/media`, {
+      const d = await apiJson<any>("/admin/campaigns/media", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
       });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.detail || "Upload failed");
       setUrl(d.url);
     } catch (e: any) {
       alert(e.message);
