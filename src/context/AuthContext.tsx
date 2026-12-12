@@ -570,18 +570,23 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const logout = useCallback(async () => {
+    // Start server-side revocation while the bearer token is still available.
+    const revokeRequest = apiJson("/auth/logout", { method: "POST" });
+
+    // Immediately clear local authentication so protected routes cannot
+    // briefly render the previous account while the network request completes.
+    localStorage.removeItem("amma-user");
+    localStorage.removeItem("user");
+    clearAccessToken();
+    localStorage.removeItem("amma-orders");
+    localStorage.removeItem("signup-password");
+    setUser(null);
+    setOrders([]);
+
     try {
-      await apiJson("/auth/logout", { method: "POST" });
+      await revokeRequest;
     } catch (error) {
-      console.warn("Sign-out request failed:", error);
-    } finally {
-      localStorage.removeItem("amma-user");
-      localStorage.removeItem("user");
-      clearAccessToken();
-      localStorage.removeItem("amma-orders");
-      localStorage.removeItem("signup-password");
-      setUser(null);
-      setOrders([]);
+      console.warn("Server sign-out request failed; local session was cleared:", error);
     }
   }, []);
 
