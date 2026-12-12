@@ -32,6 +32,10 @@ export function authHeaders(_token?: string): Record<string, string> {
   return {};
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isSafeMethod(method: string) {
   return ["GET", "HEAD", "OPTIONS"].includes(method);
 }
@@ -114,7 +118,7 @@ export async function apiFetch(
   return response;
 }
 
-export async function apiJson<T = any>(
+export async function apiJson<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
@@ -122,9 +126,12 @@ export async function apiJson<T = any>(
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    const errorData = isRecord(data) ? data : {};
+    const detail = errorData.detail;
+    const message = errorData.message;
     throw new Error(
-      data?.detail ||
-        data?.message ||
+      (typeof detail === "string" && detail) ||
+        (typeof message === "string" && message) ||
         `Request failed (${response.status})`,
     );
   }
