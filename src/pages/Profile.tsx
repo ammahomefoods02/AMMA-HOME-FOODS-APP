@@ -96,8 +96,8 @@ export default function Profile() {
   const isAllowedAdmin = user.isAdmin;
 
   const savePhone = async () => {
-    const normalized = phoneDraft.replace(/\\D/g, "");
-    if (!/^[6-9]\\d{9}$/.test(normalized)) {
+    const normalized = phoneDraft.replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(normalized)) {
       toast({ title: "Enter a valid 10-digit Indian mobile number", variant: "destructive" });
       return;
     }
@@ -262,7 +262,7 @@ export default function Profile() {
               autoComplete="tel-national"
               maxLength={10}
               value={phoneDraft}
-              onChange={(event) => setPhoneDraft(event.target.value.replace(/\\D/g, "").slice(0, 10))}
+              onChange={(event) => setPhoneDraft(event.target.value.replace(/\D/g, "").slice(0, 10))}
               placeholder="10-digit mobile number"
               className="min-h-[48px] w-full rounded-xl border border-[#dfe5de] bg-[#fbfcf9] px-3 text-sm outline-none focus:border-[#78a183]"
             />
