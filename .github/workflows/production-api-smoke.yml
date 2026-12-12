@@ -1,0 +1,66 @@
+name: Production API smoke checks
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - release/live-app-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-api:
+    name: Verify production API health and App CORS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API health and database connectivity
+        env:
+          API_BASE: https://api.ammahomepickles.in/api
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          curl --fail --silent --show-error --max-time 25 "$API_BASE/health" --output "$body"
+          python - "$body" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              data = json.load(stream)
+          if data.get("ok") is not True or data.get("service") != "Amma Home Foods API":
+              raise SystemExit("Production API health response is not valid.")
+          print("Production API health endpoint and database ping passed.")
+          PY
+
+      - name: Verify credentialed CORS preflight for the App origin
+        env:
+          API_BASE: https://api.ammahomepickles.in/api
+          APP_ORIGIN: https://app.ammahomepickles.in
+        run: |
+          set -euo pipefail
+          headers="$(mktemp)"
+          trap 'rm -f "$headers"' EXIT
+          status="$(curl --silent --show-error --max-time 25 --dump-header "$headers" --output /dev/null --write-out '%{http_code}' --request OPTIONS "$API_BASE/health" --header "Origin: $APP_ORIGIN" --header 'Access-Control-Request-Method: GET' --header 'Access-Control-Request-Headers: content-type,x-csrf-token')"
+          python - "$headers" "$status" "$APP_ORIGIN" <<'PY'
+          import sys
+          path, status, origin = sys.argv[1:]
+          headers = {}
+          with open(path, encoding="latin-1") as stream:
+              for line in stream:
+                  if ":" in line:
+                      key, value = line.split(":", 1)
+                      headers[key.strip().lower()] = value.strip()
+          if status not in {"200", "204"}:
+              raise SystemExit(f"CORS preflight returned HTTP {status}.")
+          if headers.get("access-control-allow-origin") != origin:
+              raise SystemExit("App origin is not explicitly allowed by production CORS.")
+          if headers.get("access-control-allow-credentials", "").lower() != "true":
+              raise SystemExit("Credentialed CORS is not enabled for the App origin.")
+          allowed = {item.strip().lower() for item in headers.get("access-control-allow-headers", "").split(",")}
+          if "x-csrf-token" not in allowed or "content-type" not in allowed:
+              raise SystemExit("Required CSRF/content-type headers are not allowed by CORS.")
+          print("App origin, credentialed CORS and CSRF headers passed.")
+          PY
