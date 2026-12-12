@@ -606,11 +606,12 @@ export default function Checkout() {
                   await fetchOrders();
 
                   setOrderResult({
-                    id:
+                    id: String(
                       data.order_number ||
                       data.order_id ||
                       data.id ||
-                      "ORDER",
+                      "ORDER"
+                    ),
 
                     customerName:
                       user.name,
@@ -715,11 +716,12 @@ export default function Checkout() {
       await fetchOrders();
 
       setOrderResult({
-                    id:
+                    id: String(
                       data.order_number ||
                       data.order_id ||
                       data.id ||
-                      "ORDER",
+                      "ORDER"
+                    ),
 
                     customerName:
                       user.name,
