@@ -10,13 +10,15 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { apiJson } from "@/lib/api";
 
 export default function VerifySignup() {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
 
-  const email = location.state?.email || "";
+  const signupDetails = location.state || {};
+  const email = signupDetails.email || "";
 
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
@@ -73,28 +75,23 @@ export default function VerifySignup() {
     try {
       setLoading(true);
 
-      const verifyRes = await fetch(
-        `${import.meta.env.VITE_MOBILE_API_URL}/auth/verify-signup-otp`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            otp,
-          }),
-        }
-      );
-
-      const verifyData = await verifyRes.json();
-
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.detail || "OTP verification failed");
+      if (!signupDetails.name || !signupDetails.phone || !signupDetails.password || !email) {
+        throw new Error("Signup details expired. Please start registration again.");
       }
 
-      if (!verifyData.access_token || !verifyData.user) {
-        throw new Error("Account verified, but the login session could not be created. Please log in.");
+      const verifyData = await apiJson<any>("/auth/signup/verify-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          name: signupDetails.name,
+          email,
+          phone: signupDetails.phone,
+          password: signupDetails.password,
+          otp,
+        }),
+      });
+
+      if (!verifyData.user || !verifyData.csrf_token) {
+        throw new Error("Account verification did not create a secure session.");
       }
 
       const verifiedUser = verifyData.user;
@@ -107,13 +104,12 @@ export default function VerifySignup() {
       };
 
       if (!normalizedUser.id || normalizedUser.isAdmin) {
-        throw new Error("This account must use the website admin login.");
+        throw new Error("This account must use the Website Admin login.");
       }
 
       localStorage.setItem("amma-user", JSON.stringify(normalizedUser));
       localStorage.setItem("user", JSON.stringify(normalizedUser));
-      localStorage.setItem("token", verifyData.access_token);
-      localStorage.removeItem("signup-password");
+      localStorage.removeItem("token");
 
       toast({
         title: "Account verified successfully",
