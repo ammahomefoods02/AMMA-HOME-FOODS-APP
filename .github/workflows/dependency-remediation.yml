@@ -29,11 +29,15 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Apply non-breaking audit fixes only
-        continue-on-error: true
+      - name: Upgrade packages with confirmed security fixes
+        run: |
+          npm install --no-fund --no-progress --no-audit --save-exact react-router-dom@7.18.7 zod@4.6.7
+          npm install --no-fund --no-progress --no-audit --save-dev --save-exact vitest@5.1.2 @tailwindcss/typography@0.5.4 typescript-eslint@latest
+
+      - name: Apply compatible transitive audit fixes
         run: npm audit fix --no-fund --no-progress
 
-      - name: Reinstall updated lockfile
+      - name: Reinstall and verify the updated lockfile
         run: npm ci
 
       - name: Report remaining vulnerabilities
@@ -58,16 +62,31 @@ jobs:
           path: npm-audit-summary.json
           if-no-files-found: error
 
-      - name: Run frontend lint, tests and production build
+      - name: Run frontend typecheck, lint, tests and production build
         run: |
+          npx tsc -b --pretty false
           npm run lint
           npm test
           npm run build
 
+      - name: Enforce zero dependency vulnerabilities
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit-summary.json', 'utf8'));
+          const totals = report.totals || {};
+          const total = Number(totals.total || 0);
+          console.log('Final dependency audit totals:', JSON.stringify(totals));
+          if (total !== 0) {
+            console.error(`Security gate failed: ${total} dependency vulnerability/vulnerabilities remain.`);
+            process.exit(1);
+          }
+          NODE
+
       - name: Check legacy backend Python syntax
         run: python -m compileall -q backend
 
-      - name: Commit tested dependency updates
+      - name: Commit tested dependency security updates
         run: |
           if git diff --quiet -- package.json package-lock.json; then
             echo "No non-breaking dependency updates were needed."
