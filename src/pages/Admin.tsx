@@ -1691,9 +1691,8 @@ function OrderDrawer({
   const [full, setFull] = useState<any>(o),
     [busy, setBusy] = useState(false),
     [msg, setMsg] = useState("");
-  useEffect(() => {
-    api(`/admin/orders/${o._id}`).then(setFull);
-  }, [o._id]);
+  // The order list already contains the operational fields needed here.
+  // Avoid the legacy detail endpoint, which returned the raw customer account document.
   const status = async (v: string) => {
     setBusy(true);
     try {
@@ -2212,12 +2211,13 @@ function ProductAdmin({ products, reload }: any) {
   };
 
   const del = async (p: Product) => {
-    if (!confirm(`Delete ${p.name}?`)) return;
+    if (!confirm(`Deactivate ${p.name}? It will be hidden from the customer catalogue.`)) return;
 
     try {
-      await api(`/admin/products/${p._id}`, {
-        method: "DELETE",
-      });
+      await api(
+        `/admin/products/${p._id}/status?is_active=false`,
+        { method: "PATCH" },
+      );
 
       if (editingId === p._id) {
         startCreate();
@@ -2225,10 +2225,7 @@ function ProductAdmin({ products, reload }: any) {
 
       await reload();
     } catch (error: any) {
-      alert(
-        error?.message ||
-          "Unable to delete product."
-      );
+      alert(error?.message || "Unable to deactivate product.");
     }
   };
 
