@@ -435,7 +435,19 @@ export const AuthProvider: React.FC<{
     // Verify the saved bearer token against MongoDB. Do not infer identity from
     // cached profile data or from the presence of an order.
     try {
-      const profile = await apiJson<Record<string, unknown>>("/auth/me");
+      const profileResponse = await apiJson<
+        Record<string, unknown> | { user?: Record<string, unknown> }
+      >("/auth/me");
+      // Production website API wraps the sanitized MongoDB profile in { user }.
+      // Accept both response shapes for compatibility with earlier deployments.
+      const profile =
+        profileResponse &&
+        typeof profileResponse === "object" &&
+        "user" in profileResponse &&
+        profileResponse.user &&
+        typeof profileResponse.user === "object"
+          ? profileResponse.user
+          : profileResponse as Record<string, unknown>;
       const currentUser = saveUser(profile);
       if (currentUser.isAdmin) {
         throw new Error("Administrator accounts must use Website Admin 2FA.");
