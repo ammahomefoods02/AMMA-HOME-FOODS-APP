@@ -2,8 +2,9 @@ from datetime import datetime, timedelta, timezone
 import random
 import uuid
 import secrets
+import re
 from pydantic import BaseModel, EmailStr, Field
-from fastapi import APIRouter, HTTPException, Request, Header
+from fastapi import APIRouter, HTTPException, Request, Header, Depends
 from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
 from google.oauth2 import id_token
@@ -12,6 +13,7 @@ from models import UserSignup, UserLogin
 from utils.jwt_handler import create_access_token, decode_access_token
 from config import settings
 from limiter import limiter
+from middleware.auth_middleware import get_current_user
 from utils.email_service import send_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -80,6 +82,19 @@ def _token_for(user: dict) -> str:
     })
 
 
+@router.get("/me")
+async def current_customer_profile(user: dict = Depends(get_current_user)):
+    """Return the authenticated customer's current MongoDB profile."""
+    account_id = str(user.get("sub") or "").strip()
+    if not account_id:
+        raise HTTPException(401, "Invalid account identity")
+    account = await db.users.find_one({"_id": __import__("bson").ObjectId(account_id)})
+    if not account:
+        raise HTTPException(404, "Customer account not found")
+    _require_customer(account)
+    return _user_response(account)
+
+
 @router.post("/logout")
 async def logout(authorization: str | None = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -140,7 +155,7 @@ async def signup(request: Request, body: UserSignup):
 @limiter.limit("5/minute")
 async def login(request: Request, body: UserLogin):
     email = body.email.lower()
-    user = await db.users.find_one({"email": email})
+    user = await db.users.find_one({"email": email}) or await db.users.find_one({\n        "email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}\n    })
     stored_hash = (user or {}).get("password_hash") or (user or {}).get("password")
     if not user or not stored_hash:
         raise HTTPException(401, "Invalid credentials")
