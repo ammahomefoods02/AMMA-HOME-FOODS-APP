@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { apiJson } from "@/lib/api";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -49,27 +50,14 @@ export default function Signup() {
     setLoading(true);
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_MOBILE_API_URL}/auth/send-signup-otp`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            full_name: name.trim(),
-            email: email.trim(),
-            phone: phone.trim(),
-            password,
-          }),
-        }
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.detail || "Signup failed");
-      }
+      await apiJson("/auth/signup/request-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+        }),
+      });
 
       toast({
         title: "OTP sent to your email",
@@ -78,6 +66,9 @@ export default function Signup() {
       navigate("/verify-signup", {
         state: {
           email: email.trim(),
+          name: name.trim(),
+          phone: phone.trim(),
+          password,
         },
       });
     } catch (err) {
