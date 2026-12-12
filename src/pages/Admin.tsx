@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Truck, ChevronRight, MapPinned, Mail, ShieldCheck, LogOut, LayoutDashboard,
@@ -160,7 +159,7 @@ function AdminCollectionView({
 }
 
 function Admin() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshSession, loading: authLoading } = useAuth();
 
   const [tab, setTab] = useState("dashboard");
   const [mobileAdminOpen, setMobileAdminOpen] = useState(false);
@@ -175,51 +174,38 @@ function Admin() {
 });
   const [adminCollections, setAdminCollections] = useState<Record<string, any[]>>({
     addresses: [],
-    admins: [],
     messages: [],
-    password_otps: [],
-    sessions: [],
-    signup_otps: [],
-    users: [],
   });
   const [selected, setSelected] = useState<any>(null);
   const [customerSelected, setCustomerSelected] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [sessionChecking, setSessionChecking] = useState(false);
+  const [sessionMessage, setSessionMessage] = useState("");
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
 
   const load = async () => {
     setLoading(true);
 
+    const safe = async (path: string, fallback: any) => {
+      try {
+        return await api(path);
+      } catch (error) {
+        console.error(`Admin section failed: ${path}`, error);
+        return fallback;
+      }
+    };
+
     try {
-      const [
-        s,
-        o,
-        p,
-        c,
-        e,
-        deliveryData,
-        addresses,
-        admins,
-        messages,
-        password_otps,
-        sessions,
-        signup_otps,
-        users,
-      ] = await Promise.all([
-        api("/admin/stats"),
-        api("/admin/orders"),
-        api("/admin/products"),
-        api("/admin/customers"),
-        api("/admin/email-logs"),
-        api("/admin/delivery-settings"),
-        api("/admin/collection/addresses"),
-        api("/admin/collection/admins"),
-        api("/admin/collection/messages"),
-        api("/admin/collection/password_otps"),
-        api("/admin/collection/sessions"),
-        api("/admin/collection/signup_otps"),
-        api("/admin/collection/users"),
+      const [s, o, p, c, e, deliveryData, addresses, messages] = await Promise.all([
+        safe("/admin/stats", {}),
+        safe("/admin/orders", []),
+        safe("/admin/products", []),
+        safe("/admin/customers", []),
+        safe("/admin/email-logs", []),
+        safe("/admin/delivery-settings", { enabled: false, charge: 0 }),
+        safe("/admin/collection/addresses", []),
+        safe("/admin/collection/messages", []),
       ]);
 
       setStats(s || {});
@@ -228,20 +214,13 @@ function Admin() {
       setCustomers(Array.isArray(c) ? c : []);
       setEmails(Array.isArray(e) ? e : []);
       setDeliverySettings({
-  enabled: Boolean(deliveryData?.enabled),
-  charge: Number(deliveryData?.charge || 0),
-});
+        enabled: Boolean(deliveryData?.enabled),
+        charge: Number(deliveryData?.charge || 0),
+      });
       setAdminCollections({
         addresses: Array.isArray(addresses) ? addresses : [],
-        admins: Array.isArray(admins) ? admins : [],
         messages: Array.isArray(messages) ? messages : [],
-        password_otps: Array.isArray(password_otps) ? password_otps : [],
-        sessions: Array.isArray(sessions) ? sessions : [],
-        signup_otps: Array.isArray(signup_otps) ? signup_otps : [],
-        users: Array.isArray(users) ? users : [],
       });
-    } catch (error) {
-      console.error("Admin dashboard loading failed:", error);
     } finally {
       setLoading(false);
     }
@@ -258,8 +237,61 @@ function Admin() {
     return () => clearInterval(timer);
   }, [user]);
 
-  if (!user) return <Navigate to="/login" />;
-  if (!user.isAdmin) return <Navigate to="/home" />;
+  const verifyWebsiteAdminSession = async () => {
+    setSessionChecking(true);
+    setSessionMessage("");
+    try {
+      const verified = await refreshSession();
+      if (!verified?.isAdmin) {
+        setSessionMessage("No verified Website Admin session was found. Complete the Website Admin 2FA login, then try again.");
+      }
+    } finally {
+      setSessionChecking(false);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f8f7f1] text-sm text-[#536159]">
+        Checking your secure administrator session...
+      </div>
+    );
+  }
+
+  if (!user?.isAdmin) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f8f7f1] px-6 py-12 text-center">
+        <div className="w-full max-w-md rounded-[2rem] border border-white bg-white p-7 shadow-xl">
+          <ShieldCheck className="mx-auto h-10 w-10 text-[#39764d]" />
+          <h1 className="mt-4 font-display text-2xl font-bold text-[#293a30]">
+            Website Admin sign-in required
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-[#7b857d]">
+            Use the existing Amma Home Foods Website Admin login and complete its authenticator 2FA verification. This app does not create or bypass administrator credentials.
+          </p>
+          <a
+            href="https://www.ammahomepickles.in/login"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-6 flex min-h-[50px] items-center justify-center rounded-2xl bg-[#1f5b3a] px-5 font-semibold text-white"
+          >
+            Open Website Admin Login
+          </a>
+          <button
+            type="button"
+            onClick={() => void verifyWebsiteAdminSession()}
+            disabled={sessionChecking}
+            className="mt-3 min-h-[48px] w-full rounded-2xl border border-[#dfe5de] bg-white px-5 text-sm font-semibold text-[#39764d] disabled:opacity-60"
+          >
+            {sessionChecking ? "Verifying session..." : "I completed 2FA — verify session"}
+          </button>
+          {sessionMessage && (
+            <p className="mt-3 text-xs text-[#8a5b25]">{sessionMessage}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const change = async (id: string, status: string) => {
     await api(`/admin/orders/${id}/status`, {
@@ -298,51 +330,36 @@ function Admin() {
   ];
 
   const navGroups = [
-  {
-    title: "MAIN",
-    items: [
-      ["dashboard", "Dashboard", LayoutDashboard],
-      ["orders", "Orders", ShoppingBag],
-      ["customers", "Customers", UsersRound],
-      ["addresses", "Addresses", MapPinned],
-    ],
-  },
-  {
-  title: "CATALOGUE",
-  items: [
-    ["products", "Products", Boxes],
-    ["delivery", "Delivery Settings", Truck],
-  ],
-},
-  {
-    title: "MARKETING",
-    items: [
-      ["campaigns", "Festival Campaigns", Sparkles],
-    ],
-  },
-  {
-    title: "COMMUNICATION",
-    items: [
-      ["messages", "Messages", MessagesSquare],
-      ["emails", "Emails", Mail],
-    ],
-  },
-  {
-    title: "ACCOUNTS",
-    items: [
-      ["users", "Users", UsersRound],
-      ["admins", "Admins", ShieldCheck],
-    ],
-  },
-  {
-    title: "SYSTEM",
-    items: [
-      ["sessions", "Sessions", Monitor],
-      ["password_otps", "Password OTPs", KeyRound],
-      ["signup_otps", "Signup OTPs", UserPlus],
-    ],
-  },
-];
+    {
+      title: "MAIN",
+      items: [
+        ["dashboard", "Dashboard", LayoutDashboard],
+        ["orders", "Orders", ShoppingBag],
+        ["customers", "Customers", UsersRound],
+        ["addresses", "Addresses", MapPinned],
+      ],
+    },
+    {
+      title: "CATALOGUE",
+      items: [
+        ["products", "Products", Boxes],
+        ["delivery", "Delivery Settings", Truck],
+      ],
+    },
+    {
+      title: "MARKETING",
+      items: [
+        ["campaigns", "Festival Campaigns", Sparkles],
+      ],
+    },
+    {
+      title: "COMMUNICATION",
+      items: [
+        ["messages", "Messages", MessagesSquare],
+        ["emails", "Emails", Mail],
+      ],
+    },
+  ];
 
   const collectionTabs: Record<
     string,
@@ -357,31 +374,6 @@ function Admin() {
       title: "Customer Messages",
       collection: "messages",
       data: adminCollections.messages,
-    },
-    users: {
-      title: "Customer Accounts",
-      collection: "users",
-      data: adminCollections.users,
-    },
-    admins: {
-      title: "Admin Accounts",
-      collection: "admins",
-      data: adminCollections.admins,
-    },
-    sessions: {
-      title: "Active Sessions",
-      collection: "sessions",
-      data: adminCollections.sessions,
-    },
-    password_otps: {
-      title: "Password OTP Activity",
-      collection: "password_otps",
-      data: adminCollections.password_otps,
-    },
-    signup_otps: {
-      title: "Signup OTP Activity",
-      collection: "signup_otps",
-      data: adminCollections.signup_otps,
     },
   };
 
@@ -2145,17 +2137,9 @@ function ProductAdmin({ products, reload }: any) {
           const fd = new FormData();
           fd.append("file", file);
 
-          const token = localStorage.getItem("token");
-
-          const imageResponse = await fetch(
-            `${API}/admin/products/${editingId}/image?replace=true`,
-            {
-              method: "POST",
-              headers: token
-                ? { Authorization: `Bearer ${token}` }
-                : {},
-              body: fd,
-            }
+          const imageResponse = await apiFetch(
+            `/admin/products/${editingId}/image?replace=true`,
+            { method: "POST", body: fd },
           );
 
           if (!imageResponse.ok) {
@@ -2180,17 +2164,9 @@ function ProductAdmin({ products, reload }: any) {
           const fd = new FormData();
           fd.append("file", file);
 
-          const token = localStorage.getItem("token");
-
-          const imageResponse = await fetch(
-            `${API}/admin/products/${savedProduct._id}/image`,
-            {
-              method: "POST",
-              headers: token
-                ? { Authorization: `Bearer ${token}` }
-                : {},
-              body: fd,
-            }
+          const imageResponse = await apiFetch(
+            `/admin/products/${savedProduct._id}/image`,
+            { method: "POST", body: fd },
           );
 
           if (!imageResponse.ok) {
