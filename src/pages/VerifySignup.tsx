@@ -15,6 +15,7 @@ import { apiJson } from "@/lib/api";
 interface SignupVerifyResponse {
   user?: Record<string, unknown>;
   csrf_token?: string;
+  access_token?: string;
 }
 
 export default function VerifySignup() {
@@ -101,8 +102,8 @@ export default function VerifySignup() {
         }),
       });
 
-      if (!verifyData.user || !verifyData.csrf_token) {
-        throw new Error("Account verification did not create a secure session.");
+      if (!verifyData.user || !verifyData.csrf_token || !verifyData.access_token) {
+        throw new Error("Account verification did not create a secure mobile session. Please try again.");
       }
 
       const verifiedUser = verifyData.user;
@@ -120,7 +121,7 @@ export default function VerifySignup() {
 
       localStorage.setItem("amma-user", JSON.stringify(normalizedUser));
       localStorage.setItem("user", JSON.stringify(normalizedUser));
-      localStorage.removeItem("token");
+      localStorage.setItem("token", verifyData.access_token);
 
       toast({
         title: "Account verified successfully",
