@@ -30,8 +30,9 @@ jobs:
         run: |
           npm audit --json > npm-audit-report.json || true
           node -e 'const report = require("./npm-audit-report.json"); console.log("Vulnerability totals:", JSON.stringify(report.metadata?.vulnerabilities || {})); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { console.log([name, "severity=" + item.severity, "direct=" + item.isDirect, "range=" + item.range, "fixAvailable=" + JSON.stringify(item.fixAvailable)].join(" | ")); }'
-          npm audit fix --dry-run --json > npm-audit-fix-plan.json || true
-          node -e 'const plan = require("./npm-audit-fix-plan.json"); console.log("Dry-run remediation plan:", JSON.stringify({added: plan.added, removed: plan.removed, changed: plan.changed, audit: plan.audit?.metadata?.vulnerabilities || plan.metadata?.vulnerabilities || {}}));'
+          npm audit fix --dry-run > npm-audit-fix-plan.txt 2>&1 || true
+          echo "Dry-run remediation plan (text output; no packages were changed):"
+          cat npm-audit-fix-plan.txt
       - name: Lint
         run: npm run lint
       - name: Run tests
