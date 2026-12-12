@@ -56,6 +56,7 @@ export default function Signup() {
           name: name.trim(),
           email: email.trim(),
           phone: phone.trim(),
+          password,
         }),
       });
 
