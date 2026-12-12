@@ -94,6 +94,21 @@ interface RazorpayResponse {
   razorpay_signature: string;
 }
 
+interface CreateOrderResponse {
+  id?: string | number;
+  order_id?: string | number;
+  order_number?: string;
+  razorpay_order_id?: string;
+  key_id?: string;
+  razorpay_key_id?: string;
+  amount?: number | string;
+  currency?: string;
+}
+
+interface VerifyPaymentResponse {
+  verified?: boolean;
+}
+
 interface RazorpayInstance {
   open: () => void;
 }
@@ -468,7 +483,7 @@ export default function Checkout() {
         return;
       }
 
-      const data = await apiJson<any>("/orders", {
+      const data = await apiJson<CreateOrderResponse>("/orders", {
         method: "POST",
         body: JSON.stringify({
           address_id: addressId,
@@ -561,7 +576,7 @@ export default function Checkout() {
                 razorpayResponse
               ) => {
                 try {
-                  const verifyData = await apiJson<any>(
+                  const verifyData = await apiJson<VerifyPaymentResponse>(
                     `/orders/${encodeURIComponent(String(data.id))}/verify-payment`,
                     {
                       method: "POST",
@@ -573,10 +588,8 @@ export default function Checkout() {
                     },
                   );
 
-                  if (
-                    !verifyResponse.ok ||
-                    !verifyData.verified
-                  ) {
+                  // apiJson throws for non-2xx responses; check the server result.
+                  if (!verifyData.verified) {
                     console.error(
                       "Payment verification failed:",
                       verifyData
