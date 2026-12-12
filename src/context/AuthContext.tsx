@@ -187,9 +187,9 @@ function normalizeUser(
     ),
 
     isAdmin: Boolean(
-      data.is_admin ??
-        data.isAdmin ??
-        false
+      data.role === "admin" ||
+        data.is_admin === true ||
+        data.isAdmin === true
     ),
   };
 }
