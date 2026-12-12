@@ -134,6 +134,7 @@ interface AuthContextType {
 
   fetchOrders: () => Promise<void>;
   refreshSession: () => Promise<User | null>;
+  updatePhone: (phone: string) => Promise<void>;
 
   /*
    * Kept for compatibility with Checkout.tsx.
@@ -586,6 +587,21 @@ export const AuthProvider: React.FC<{
     await fetchOrders();
   }, [fetchOrders, saveUser]);
 
+  const updatePhone = useCallback(async (phone: string) => {
+    const data = await apiJson<any>("/auth/phone", {
+      method: "PUT",
+      body: JSON.stringify({ phone }),
+    });
+    const updatedPhone = String(data?.phone || phone);
+    setUser((current) => {
+      if (!current) return current;
+      const updated = { ...current, phone: updatedPhone };
+      localStorage.setItem("amma-user", JSON.stringify(updated));
+      localStorage.setItem("user", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiJson("/auth/logout", { method: "POST" });
@@ -626,6 +642,7 @@ export const AuthProvider: React.FC<{
         logout,
         fetchOrders,
         refreshSession,
+        updatePhone,
         addOrder,
         isAdmin,
       }}
