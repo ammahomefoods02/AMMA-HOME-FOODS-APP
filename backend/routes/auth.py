@@ -178,7 +178,7 @@ async def login(request: Request, body: UserLogin):
     email = body.email.lower()
     user = await db.users.find_one({"email": email}) or await db.users.find_one(
         {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}
-    ) or await db.users.find_one({\n        "email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}\n    })
+    )
     stored_hash = (user or {}).get("password_hash") or (user or {}).get("password")
     if not user or not stored_hash:
         raise HTTPException(401, "Invalid credentials")
