@@ -103,10 +103,14 @@
     "wrangler": "^4.135.0"
   },
   "overrides": {
+    "glob": {
+      ".": "15.0.3",
+      "minimatch": "11.0.10"
+    },
     "rimraf": {
       "glob": {
         ".": "15.0.3",
-        "minimatch": "11.0.8"
+        "minimatch": "11.0.10"
       }
     },
     "tar": "8.1.7"
