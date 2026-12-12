@@ -6,6 +6,7 @@ const API_URL = String(
 
 type ApiProduct = {
   id?: string;
+  _id?: string;
   name?: string;
   subtitle?: string;
   description?: string;
@@ -72,7 +73,7 @@ function normalizeProduct(
   const name = String(data.name || "");
 
   return {
-    id: String(data.id || ""),
+    id: String(data.id || data._id || ""),
     name,
     subtitle: String(data.subtitle || ""),
     description: String(data.description || ""),

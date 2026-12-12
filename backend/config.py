@@ -21,6 +21,7 @@ class Settings:
     FRONTEND_URL = os.getenv("FRONTEND_URL", "https://app.ammahomepickles.in")
     BACKEND_URL = os.getenv("BACKEND_URL", "https://amma-home-foods-app.onrender.com")
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
+    GOOGLE_CLIENT_IDS = [value.strip() for value in os.getenv("GOOGLE_CLIENT_IDS", "").split(",") if value.strip()]
     SHIPROCKET_EMAIL = os.getenv("SHIPROCKET_EMAIL")
     SHIPROCKET_PASSWORD = os.getenv("SHIPROCKET_PASSWORD")
     SHIPROCKET_PICKUP_LOCATION = os.getenv("SHIPROCKET_PICKUP_LOCATION", "Business seller")

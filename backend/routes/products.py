@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import DuplicateKeyError
+from bson import ObjectId
 
 from models import Product
 from middleware.admin_middleware import get_admin_user
@@ -18,11 +19,28 @@ db = AsyncIOMotorClient(
 
 
 def serialize_product(product: dict) -> dict:
-    product["_id"] = str(product["_id"])
-    if not product.get("variants") and isinstance(product.get("prices"), list):
-        product["variants"] = product["prices"]
-    if not product.get("prices") and isinstance(product.get("variants"), list):
-        product["prices"] = product["variants"]
+    """Expose website catalogue products in the app's list-based shape."""
+    mongo_id = str(product["_id"])
+    product["_id"] = mongo_id
+    product.setdefault("id", mongo_id)
+
+    prices = product.get("prices")
+    if isinstance(prices, dict):
+        prices = [
+            {"weight": str(weight), "price": price}
+            for weight, price in prices.items()
+        ]
+        product["prices"] = prices
+
+    variants = product.get("variants")
+    if not isinstance(variants, list):
+        variants = []
+
+    if not variants and isinstance(prices, list):
+        product["variants"] = prices
+    elif not prices and variants:
+        product["prices"] = variants
+
     return product
 
 
@@ -51,8 +69,12 @@ async def list_products(category: str | None = None):
 
 @router.get("/{product_id}")
 async def get_product(product_id: str):
+    lookup = [{"id": product_id}]
+    if ObjectId.is_valid(product_id):
+        lookup.append({"_id": ObjectId(product_id)})
+
     product = await db.products.find_one({
-        "id": product_id,
+        "$or": lookup,
         "is_active": True,
     })
 

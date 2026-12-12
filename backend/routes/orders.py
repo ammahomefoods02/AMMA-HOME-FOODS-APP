@@ -6,7 +6,7 @@ import random
 
 from models import OrderCreate, RazorpayVerify
 from middleware.auth_middleware import get_current_user
-from utils.razorpay_handler import create_order, verify_signature
+from utils.razorpay_handler import create_order, verify_signature, get_client
 from utils.sms_service import send_order_sms
 from utils.invoice_generator import create_order_pdfs
 from utils.email_service import send_order_email_with_pdfs
@@ -62,41 +62,91 @@ def serialize_order(order: dict) -> dict:
 
 def get_user_name(user: dict) -> str:
     return (
-        user.get("full_name")
-        or user.get("name")
+        user.get("name")
+        or user.get("full_name")
         or user.get("email")
         or "Customer"
     )
 
 
 def get_authoritative_variant(product: dict, weight: str) -> dict | None:
-    """Return the Website/MongoDB customer price for a requested weight.
+    """Resolve website catalogue prices and variant offer metadata server-side."""
+    product = product or {}
+    existing = {
+        str(row.get("weight")): row
+        for row in (product.get("variants") or [])
+        if isinstance(row, dict) and row.get("weight")
+    }
 
-    `prices` is the authoritative customer-facing list. `variants` is
-    retained only as a legacy fallback for products that have no `prices`.
-    The client-submitted price is never trusted.
-    """
-    price_list = product.get("prices")
-    if not isinstance(price_list, list) or not price_list:
-        price_list = product.get("variants")
+    source = product.get("prices") or []
+    if isinstance(source, dict):
+        source = [
+            {"weight": key, "price": value}
+            for key, value in source.items()
+        ]
 
-    if not isinstance(price_list, list):
+    if isinstance(source, list) and source:
+        rows = []
+        seen = set()
+        for row in source:
+            if not isinstance(row, dict):
+                continue
+            pack_weight = str(row.get("weight") or "").strip()
+            if not pack_weight or pack_weight in seen:
+                continue
+            seen.add(pack_weight)
+            old = existing.get(pack_weight, {})
+            try:
+                price = float(row.get("price", old.get("price", 0)) or 0)
+                regular_price = float(old.get("regular_price", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            rows.append({
+                **old,
+                "weight": pack_weight,
+                "price": price,
+                "regular_price": regular_price,
+            })
+    else:
+        rows = list(product.get("variants") or [])
+
+    selected = next(
+        (
+            row for row in rows
+            if isinstance(row, dict)
+            and str(row.get("weight", "")).strip() == str(weight).strip()
+        ),
+        None,
+    )
+    if not selected:
         return None
 
-    for entry in price_list:
-        if not isinstance(entry, dict):
-            continue
-        if str(entry.get("weight", "")).strip() != str(weight).strip():
-            continue
-        try:
-            price = int(entry.get("price", 0))
-        except (TypeError, ValueError):
-            return None
-        if price <= 0:
-            return None
-        return {"weight": str(weight).strip(), "price": price}
+    try:
+        base_price = max(0.0, float(selected.get("price", 0) or 0))
+        reference_price = max(0.0, float(selected.get("regular_price", 0) or 0))
+    except (TypeError, ValueError):
+        return None
 
-    return None
+    if base_price <= 0:
+        return None
+
+    # The website only applies a reference-price discount when the product
+    # offer is active. Its separate start/end scheduling helper is not present
+    # in this Android project, so do not infer scheduled offer validity here.
+    offer_is_active = bool(product.get("offer_active"))
+    offer_applied = offer_is_active and reference_price > base_price
+    effective_price = base_price
+    if not offer_applied:
+        reference_price = base_price
+
+    return {
+        "weight": str(weight).strip(),
+        "price": round(effective_price, 2),
+        "regular_price": round(reference_price, 2),
+        "product_discount": round(max(reference_price - effective_price, 0), 2),
+        "offer_applied": bool(offer_applied),
+        "offer_label": str(product.get("offer_label") or "Festival Offer") if offer_applied else "",
+    }
 
 
 # ============================================================
@@ -111,8 +161,17 @@ async def place_order(
     try:
         # Resolve every item against MongoDB. Never trust the price sent by
         # the browser/app because the customer can modify request payloads.
+        raw_user_id = str(user.get("sub") or "").strip()
+        if not ObjectId.is_valid(raw_user_id):
+            raise HTTPException(status_code=401, detail="Invalid customer account")
+        account_id = ObjectId(raw_user_id)
+
+        if not body.items:
+            raise HTTPException(status_code=400, detail="Your cart is empty")
+
         authoritative_items = []
-        total = 0
+        subtotal = 0
+        regular_subtotal = 0
 
         for item in body.items:
             if item.quantity <= 0:
@@ -121,8 +180,12 @@ async def place_order(
                     detail=f"Invalid quantity for {item.product_id}",
                 )
 
+            product_lookup = [{"id": item.product_id}]
+            if ObjectId.is_valid(item.product_id):
+                product_lookup.append({"_id": ObjectId(item.product_id)})
+
             product = await db.products.find_one({
-                "id": item.product_id,
+                "$or": product_lookup,
                 "is_active": True,
             })
 
@@ -144,47 +207,120 @@ async def place_order(
                 )
 
             line_total = variant["price"] * item.quantity
-            total += line_total
+            regular_line_total = variant["regular_price"] * item.quantity
+            subtotal += line_total
+            regular_subtotal += regular_line_total
             authoritative_items.append({
-                "product_id": item.product_id,
+                "product_id": product["_id"],
+                "name": str(product.get("name") or "Product"),
                 "weight": variant["weight"],
                 "price": variant["price"],
+                "regular_price": variant["regular_price"],
+                "product_discount": variant["product_discount"] * item.quantity,
+                "offer_applied": variant["offer_applied"],
+                "offer_label": variant["offer_label"],
                 "quantity": item.quantity,
             })
 
+        delivery_settings = await db.settings.find_one({"key": "delivery"}) or {
+            "enabled": False,
+            "charge": 0,
+        }
+        try:
+            delivery_charge = (
+                round(float(delivery_settings.get("charge") or 0), 2)
+                if delivery_settings.get("enabled", False)
+                else 0.0
+            )
+        except (TypeError, ValueError):
+            delivery_charge = 0.0
+
+        subtotal = round(subtotal, 2)
+        regular_subtotal = round(regular_subtotal, 2)
+        product_discount = round(max(regular_subtotal - subtotal, 0), 2)
+        discount = 0.0
+        total = round(max(0.0, subtotal - discount + delivery_charge), 2)
+
         order_no = order_number()
 
-        payment_method = (
-            str(body.payment_method)
-            .strip()
-            .lower()
-        )
+        payment_method = str(body.payment_method).strip().lower()
+        if payment_method not in {"cod", "razorpay"}:
+            raise HTTPException(status_code=400, detail="Invalid payment method")
 
-        if payment_method not in {
-            "cod",
-            "razorpay",
-        }:
+        # Checkout must use an address owned by the authenticated MongoDB user.
+        if not ObjectId.is_valid(body.address_id):
+            raise HTTPException(status_code=400, detail="Invalid delivery address")
+        saved_address = await db.addresses.find_one({
+            "_id": ObjectId(body.address_id),
+            "user_id": account_id,
+        })
+        if not saved_address:
+            raise HTTPException(status_code=400, detail="Address not found")
+
+        raw_phone = str(user.get("phone") or "").strip()
+        phone_digits = "".join(character for character in raw_phone if character.isdigit())
+        if len(phone_digits) == 12 and phone_digits.startswith("91"):
+            phone_digits = phone_digits[-10:]
+        if len(phone_digits) != 10 or phone_digits[0] not in "6789":
             raise HTTPException(
                 status_code=400,
-                detail="Invalid payment method",
+                detail="Your account must have a valid mobile number before checkout.",
             )
 
+        customer_name = get_user_name(user)
+        customer_phone = phone_digits
+        address_text = str(saved_address.get("address") or "").strip()
+        if not address_text:
+            address_text = ", ".join(
+                str(saved_address.get(key) or "").strip()
+                for key in ("house", "street", "landmark")
+                if str(saved_address.get(key) or "").strip()
+            )
+        if not address_text or not saved_address.get("city") or not saved_address.get("pincode"):
+            raise HTTPException(status_code=400, detail="Saved delivery address is incomplete")
+
+        shipping = {
+            "label": saved_address.get("label") or "Home",
+            "name": customer_name,
+            "phone": customer_phone,
+            "address": address_text,
+            "city": str(saved_address.get("city") or "").strip(),
+            "state": str(saved_address.get("state") or "Telangana").strip(),
+            "pincode": str(saved_address.get("pincode") or "").strip(),
+        }
+
+        now = utc_now()
         doc = {
-            "user_id": str(user["sub"]),
+            "user_id": account_id,
             "email": str(user.get("email") or "").strip().lower(),
-            "customer_name": get_user_name(user),
-            "name": get_user_name(user),
-            "phone": body.shipping.phone,
+            "customer_name": customer_name,
+            "name": customer_name,
+            "phone": customer_phone,
             "order_number": order_no,
+            "subtotal": subtotal,
+            "regular_subtotal": regular_subtotal,
+            "product_discount": product_discount,
+            "delivery_charge": delivery_charge,
+            "discount": discount,
+            "coupon": None,
+            "total": total,
             "total_amount": total,
             "items": authoritative_items,
-            "shipping": body.shipping.model_dump(),
+            "shipping": shipping,
             "payment_method": payment_method,
-            "payment_status": "pending",
-            "status": "pending",
+            "payment_status": "payment_pending" if payment_method == "razorpay" else "pending",
+            "status": "payment_pending" if payment_method == "razorpay" else "pending",
             "notes": body.notes or "",
-            "created_at": utc_now(),
-            "updated_at": utc_now(),
+            "payment_created_at": now if payment_method == "razorpay" else None,
+            "payment_verified_at": None,
+            "cod_collected_at": None,
+            "status_history": [{
+                "status": "payment_pending" if payment_method == "razorpay" else "pending",
+                "timestamp": now,
+                "note": "Order placed from mobile app",
+            }],
+            "created_at": now,
+            "updated_at": now,
         }
 
         # ====================================================
@@ -256,7 +392,7 @@ async def place_order(
                 },
                 {
                     "$set": {
-                        "status": "confirmed",
+                        "status": "pending",
                         "payment_status": "pending",
                         "updated_at": utc_now(),
                     }
@@ -452,7 +588,7 @@ async def place_order(
                             "",
                         ),
                         "cod",
-                        "confirmed",
+                        "pending",
                         pdfs,
                     )
 
@@ -525,7 +661,7 @@ async def place_order(
                 print("WHATSAPP COD ORDER ERROR:", error)
 
             try:
-                send_order_sms(body.shipping.phone, order_no, total)
+                send_order_sms(customer_phone, order_no, total)
             except Exception as error:
                 print("SMS COD ORDER ERROR:", error)
 
@@ -534,13 +670,12 @@ async def place_order(
         # ====================================================
 
         try:
-            await db.cart.delete_many(
-                {
-                    "user_id": str(
-                        user["sub"]
-                    )
-                }
-            )
+            await db.cart.delete_many({
+                "$or": [
+                    {"user_id": account_id},
+                    {"user_id": raw_user_id},
+                ]
+            })
 
         except Exception as error:
             print(
@@ -555,9 +690,11 @@ async def place_order(
         return {
             "id": str(order_id),
             "order_number": order_no,
-            "razorpay_order_id": doc.get(
-                "razorpay_order_id"
-            ),
+            "total": total,
+            "amount": int(round(float(total) * 100)),
+            "currency": "INR",
+            "status": doc["status"],
+            "razorpay_order_id": doc.get("razorpay_order_id"),
             "key_id": (
                 settings.RAZORPAY_KEY_ID
                 if payment_method == "razorpay"
@@ -585,38 +722,54 @@ async def place_order(
 # ============================================================
 
 @router.get("")
+@router.get("/mine")
 async def my_orders(
     user: dict = Depends(get_current_user),
 ):
     try:
+        raw_user_id = str(user.get("sub") or "").strip()
+
+        if not ObjectId.is_valid(raw_user_id):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid customer account",
+            )
+
+        account_id = ObjectId(raw_user_id)
         orders = []
 
         async for order in (
             db.orders.find({
                 "$or": [
-                    {"user_id": str(user["sub"])},
-                    {"email": str(user.get("email") or "").strip().lower()},
+                    {"user_id": account_id},
+                    {"user_id": raw_user_id},
                 ]
-            })
-            .sort(
-                "created_at",
-                -1,
-            )
+            }).sort("created_at", -1)
         ):
-            orders.append(
-                serialize_order(
-                    order
-                )
-            )
+            payment_method = str(
+                order.get("payment_method") or ""
+            ).strip().lower()
+            payment_status = str(
+                order.get("payment_status") or ""
+            ).strip().lower()
+            status = str(
+                order.get("status") or ""
+            ).strip().lower()
+
+            if status in ("cancelled", "payment_failed"):
+                continue
+
+            if payment_method == "razorpay" and payment_status != "paid":
+                continue
+
+            orders.append(serialize_order(order))
 
         return orders
 
+    except HTTPException:
+        raise
     except Exception as error:
-        print(
-            "GET ORDERS ERROR:",
-            error,
-        )
-
+        print("GET ORDERS ERROR:", error)
         raise HTTPException(
             status_code=500,
             detail="Unable to fetch orders",
@@ -632,24 +785,28 @@ async def get_order(
     order_id: str,
     user: dict = Depends(get_current_user),
 ):
-    if not ObjectId.is_valid(
-        order_id
-    ):
+    if not ObjectId.is_valid(order_id):
         raise HTTPException(
             status_code=400,
             detail="Invalid order ID",
         )
 
-    try:
-        order = await db.orders.find_one(
-            {
-                "_id": ObjectId(order_id),
-                "$or": [
-                    {"user_id": str(user["sub"])},
-                    {"email": str(user.get("email") or "").strip().lower()},
-                ],
-            }
+    raw_user_id = str(user.get("sub") or "").strip()
+
+    if not ObjectId.is_valid(raw_user_id):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid customer account",
         )
+
+    try:
+        order = await db.orders.find_one({
+            "_id": ObjectId(order_id),
+            "$or": [
+                {"user_id": ObjectId(raw_user_id)},
+                {"user_id": raw_user_id},
+            ],
+        })
 
         if not order:
             raise HTTPException(
@@ -657,19 +814,34 @@ async def get_order(
                 detail="Order not found",
             )
 
-        return serialize_order(
-            order
-        )
+        payment_method = str(
+            order.get("payment_method") or ""
+        ).strip().lower()
+        payment_status = str(
+            order.get("payment_status") or ""
+        ).strip().lower()
+        status = str(
+            order.get("status") or ""
+        ).strip().lower()
+
+        if status in ("cancelled", "payment_failed"):
+            raise HTTPException(
+                status_code=404,
+                detail="Order not found",
+            )
+
+        if payment_method == "razorpay" and payment_status != "paid":
+            raise HTTPException(
+                status_code=404,
+                detail="Order not found",
+            )
+
+        return serialize_order(order)
 
     except HTTPException:
         raise
-
     except Exception as error:
-        print(
-            "GET ORDER ERROR:",
-            error,
-        )
-
+        print("GET ORDER ERROR:", error)
         raise HTTPException(
             status_code=500,
             detail="Unable to fetch order",
@@ -685,75 +857,140 @@ async def verify_payment(
     body: RazorpayVerify,
     user: dict = Depends(get_current_user),
 ):
-    if not ObjectId.is_valid(
-        body.order_id
+    if not ObjectId.is_valid(body.order_id):
+        raise HTTPException(status_code=400, detail="Invalid order ID")
+
+    raw_user_id = str(user.get("sub") or "").strip()
+    if not ObjectId.is_valid(raw_user_id):
+        raise HTTPException(status_code=401, detail="Invalid customer account")
+
+    order_object_id = ObjectId(body.order_id)
+    account_id = ObjectId(raw_user_id)
+    owner_filter = {
+        "$or": [
+            {"user_id": account_id},
+            {"user_id": raw_user_id},
+        ]
+    }
+
+    order = await db.orders.find_one({
+        "_id": order_object_id,
+        "$and": [owner_filter],
+    })
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if str(order.get("payment_method") or "").lower() != "razorpay":
+        raise HTTPException(status_code=400, detail="This order is not an online payment")
+
+    stored_razorpay_order_id = str(order.get("razorpay_order_id") or "")
+    if (
+        not stored_razorpay_order_id
+        or stored_razorpay_order_id != body.razorpay_order_id
     ):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid order ID",
-        )
+        raise HTTPException(status_code=400, detail="Payment order does not match")
 
-    order_object_id = ObjectId(
-        body.order_id
-    )
+    # A repeated callback for the same captured payment is safe and idempotent.
+    if (
+        str(order.get("payment_status") or "").lower() == "paid"
+        and str(order.get("razorpay_payment_id") or "") == body.razorpay_payment_id
+    ):
+        return {"verified": True, "already_verified": True}
 
-    # ========================================================
-    # VERIFY SIGNATURE
-    # ========================================================
+    if str(order.get("payment_status") or "").lower() not in {
+        "pending", "payment_pending"
+    } or str(order.get("status") or "").lower() not in {
+        "pending", "payment_pending"
+    }:
+        raise HTTPException(status_code=409, detail="Order is not awaiting payment")
 
+    # Verify the HMAC signature before trusting the callback.
     try:
-        verified = verify_signature(
+        signature_valid = verify_signature(
             body.razorpay_order_id,
             body.razorpay_payment_id,
             body.razorpay_signature,
         )
-
     except Exception as error:
-        print(
-            "RAZORPAY VERIFY ERROR:",
-            error,
-        )
+        print("RAZORPAY SIGNATURE CHECK ERROR:", type(error).__name__)
+        signature_valid = False
 
-        verified = False
+    if not signature_valid:
+        raise HTTPException(status_code=400, detail="Payment signature is invalid")
 
-    # ========================================================
-    # UPDATE PAYMENT
-    # ========================================================
+    # Confirm the payment against Razorpay itself: order, amount, currency and
+    # captured status must all match the server-created order.
+    client = get_client()
+    if not client:
+        raise HTTPException(status_code=503, detail="Payment verification is unavailable")
 
+    try:
+        gateway_payment = client.payment.fetch(body.razorpay_payment_id)
+    except Exception as error:
+        print("RAZORPAY PAYMENT FETCH ERROR:", type(error).__name__)
+        raise HTTPException(status_code=502, detail="Unable to confirm payment with Razorpay")
+
+    expected_amount = int(round(float(order.get("total", order.get("total_amount", 0))) * 100))
+    if str(gateway_payment.get("order_id") or "") != stored_razorpay_order_id:
+        raise HTTPException(status_code=400, detail="Payment belongs to a different order")
+    if int(gateway_payment.get("amount") or 0) != expected_amount:
+        raise HTTPException(status_code=400, detail="Payment amount does not match the order")
+    if str(gateway_payment.get("currency") or "").upper() != "INR":
+        raise HTTPException(status_code=400, detail="Payment currency does not match")
+    if str(gateway_payment.get("status") or "").lower() != "captured":
+        raise HTTPException(status_code=409, detail="Payment has not been captured")
+
+    now = utc_now()
     update_result = await db.orders.update_one(
         {
             "_id": order_object_id,
-            "user_id": str(
-                user["sub"]
-            ),
+            "$and": [
+                owner_filter,
+                {"razorpay_order_id": stored_razorpay_order_id},
+                {"payment_status": {"$in": ["pending", "payment_pending"]}},
+                {"status": {"$in": ["pending", "payment_pending"]}},
+            ],
         },
         {
             "$set": {
-                "razorpay_payment_id":
-                    body.razorpay_payment_id,
-
-                "payment_status": (
-                    "paid"
-                    if verified
-                    else "failed"
-                ),
-
-                "status": (
-                    "confirmed"
-                    if verified
-                    else "pending"
-                ),
-
-                "updated_at": utc_now(),
-            }
+                "razorpay_payment_id": body.razorpay_payment_id,
+                "payment_id": body.razorpay_payment_id,
+                "payment_status": "paid",
+                "status": "confirmed",
+                "payment_verified_at": now,
+                "updated_at": now,
+            },
+            "$push": {
+                "status_history": {
+                    "status": "confirmed",
+                    "timestamp": now,
+                    "note": "Razorpay payment verified",
+                }
+            },
         },
     )
 
-    if update_result.matched_count == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found",
-        )
+    if update_result.modified_count == 0:
+        latest = await db.orders.find_one({
+            "_id": order_object_id,
+            "$and": [owner_filter],
+        })
+        if (
+            latest
+            and str(latest.get("payment_status") or "").lower() == "paid"
+            and str(latest.get("razorpay_payment_id") or "") == body.razorpay_payment_id
+        ):
+            return {"verified": True, "already_verified": True}
+        raise HTTPException(status_code=409, detail="Order payment state changed; refresh your orders")
+
+    order = await db.orders.find_one({
+        "_id": order_object_id,
+        "$and": [owner_filter],
+    })
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    verified = True
 
     # ========================================================
     # SUCCESSFUL PAYMENT
@@ -761,14 +998,10 @@ async def verify_payment(
 
     if verified:
         try:
-            order = await db.orders.find_one(
-                {
-                    "_id": order_object_id,
-                    "user_id": str(
-                        user["sub"]
-                    ),
-                }
-            )
+            order = await db.orders.find_one({
+                "_id": order_object_id,
+                "$and": [owner_filter],
+            })
 
             if not order:
                 raise HTTPException(

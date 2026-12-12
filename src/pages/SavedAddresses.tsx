@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -56,7 +56,7 @@ export default function SavedAddresses() {
   const [form, setForm] = useState<Address>(emptyAddress);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const API = import.meta.env.VITE_API_URL;
+  const API = import.meta.env.VITE_MOBILE_API_URL;
 
   const loadAddresses = async () => {
     if (!user?.id) return;

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -27,8 +27,10 @@ type SavedAddress = {
   user_id?: string;
   name?: string;
   phone?: string;
+  address?: string;
   house?: string;
   street?: string;
+  label?: string;
   city?: string;
   state?: string;
   pincode?: string;
@@ -99,7 +101,7 @@ export default function Checkout() {
   const navigate = useNavigate();
 
   const { items, totalPrice, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, fetchOrders } = useAuth();
 
   const [step, setStep] = useState<
     "address" | "payment" | "success"
@@ -149,7 +151,47 @@ export default function Checkout() {
     useState<number | null>(null);
 
   const apiUrl =
-    import.meta.env.VITE_API_URL || "";
+    String(import.meta.env.VITE_MOBILE_API_URL || "").replace(/\/$/, "");
+
+  const [deliveryCharge, setDeliveryCharge] = useState(0);
+  const [deliverySettingsLoaded, setDeliverySettingsLoaded] = useState(false);
+  const [deliverySettingsError, setDeliverySettingsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadDeliverySettings = async () => {
+      try {
+        const response = await fetch(`${apiUrl}/delivery-settings`);
+        if (!response.ok) {
+          throw new Error("Delivery settings unavailable");
+        }
+        const data = await response.json();
+        if (active) {
+          const enabled = data.enabled === true;
+          const charge = Number(data.charge || 0);
+          setDeliveryCharge(enabled && Number.isFinite(charge) ? Math.max(0, Math.round(charge * 100) / 100) : 0);
+          setDeliverySettingsError(false);
+        }
+      } catch (error) {
+        console.error("Delivery settings error:", error);
+        if (active) {
+          setDeliverySettingsError(true);
+        }
+      } finally {
+        if (active) {
+          setDeliverySettingsLoaded(true);
+        }
+      }
+    };
+
+    void loadDeliverySettings();
+    return () => {
+      active = false;
+    };
+  }, [apiUrl]);
+
+  const grandTotal = totalPrice + deliveryCharge;
   /*
    * Order success sound
    *
@@ -262,78 +304,87 @@ export default function Checkout() {
   /*
    * Full address used by backend
    */
-  const fullAddress =
-    `${house}, ${street}` +
-    `${landmark ? `, ${landmark}` : ""}` +
-    `, ${city} - ${pincode}`;
+  const fullAddress = [
+    house.trim(),
+    street.trim(),
+    landmark.trim(),
+    `${city.trim()} - ${pincode.trim()}`,
+  ].filter(Boolean).join(", ");
 
   /*
    * Save address to MongoDB
    */
-  const saveAddressToMongoDB = async () => {
+  const saveAddressToMongoDB = async (): Promise<string | null> => {
     if (!user?.id) {
-      return;
+      return null;
     }
 
-    const alreadyExists = savedAddresses.some(
-      (address) =>
-        (address.house || "") === house &&
-        (address.street || "") === street &&
-        (address.city || "") === city &&
-        (address.pincode || "") === pincode
-    );
+    const normalizedHouse = house.trim();
+    const normalizedStreet = street.trim();
+    const normalizedCity = city.trim();
+    const normalizedPincode = pincode.trim();
+    const addressText = [normalizedHouse, normalizedStreet, landmark.trim()]
+      .filter(Boolean)
+      .join(", ");
 
-    if (alreadyExists) {
-      return;
+    const existing = savedAddresses.find((address) => {
+      const sameLocation =
+        (address.city || "").trim().toLowerCase() === normalizedCity.toLowerCase() &&
+        (address.pincode || "").trim() === normalizedPincode;
+      const sameParts =
+        (address.house || "").trim() === normalizedHouse &&
+        (address.street || "").trim() === normalizedStreet;
+      const sameWebsiteAddress =
+        (address.address || "").trim().toLowerCase() === addressText.toLowerCase();
+      return sameLocation && (sameParts || sameWebsiteAddress);
+    });
+
+    if (existing?._id) {
+      return existing._id;
     }
 
     try {
-      const response = await fetch(
-        `${apiUrl}/addresses/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            user_id: user.id,
-            name: user.name,
-            phone: user.phone,
-            house,
-            street,
-            city,
-            state: "Telangana",
-            pincode,
-            landmark,
-            lat: deliveryLat,
-            lng: deliveryLng,
-            is_default:
-              savedAddresses.length === 0,
-          }),
-        }
-      );
+      const token = localStorage.getItem("token") || "";
+      if (!token) return null;
+
+      const response = await fetch(`${apiUrl}/addresses/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          user_id: user.id,
+          label: "Home",
+          name: user.name,
+          phone: user.phone,
+          address: addressText,
+          house: normalizedHouse,
+          street: normalizedStreet,
+          city: normalizedCity,
+          state: "Telangana",
+          pincode: normalizedPincode,
+          landmark: landmark.trim(),
+          lat: deliveryLat,
+          lng: deliveryLng,
+          is_default: savedAddresses.length === 0,
+        }),
+      });
 
       if (!response.ok) {
-        console.error(
-          "Failed to save address:",
-          await response.text()
-        );
-        return;
+        console.error("Failed to save address:", await response.text());
+        return null;
       }
 
       const data = await response.json();
-
-      if (data.address) {
-        setSavedAddresses((previous) => [
-          data.address,
-          ...previous,
-        ]);
+      if (data.address?._id) {
+        setSavedAddresses((previous) => [data.address, ...previous]);
+        return String(data.address._id);
       }
+      return null;
     } catch (error) {
-      console.error(
-        "Save address error:",
-        error
-      );
+      console.error("Save address error:", error);
+      return null;
     }
   };
 
@@ -438,10 +489,14 @@ export default function Checkout() {
       return;
     }
 
+    if (!deliverySettingsLoaded || deliverySettingsError) {
+      alert("Delivery charges could not be loaded. Please refresh checkout and try again.");
+      return;
+    }
+
     if (
-      !house ||
-      !street ||
-      !city ||
+      !(house.trim() || street.trim()) ||
+      !city.trim() ||
       pincode.length !== 6
     ) {
       alert(
@@ -468,6 +523,16 @@ export default function Checkout() {
       }
 
       /*
+       * Save/resolve an owned MongoDB address before creating the order.
+       * The backend validates address_id against the authenticated user.
+       */
+      const addressId = await saveAddressToMongoDB();
+      if (!addressId) {
+        alert("Your delivery address could not be saved. Please try again.");
+        return;
+      }
+
+      /*
        * Create order in backend
        */
       const response = await fetch(
@@ -481,6 +546,7 @@ export default function Checkout() {
               `Bearer ${token}`,
           },
           body: JSON.stringify({
+            address_id: addressId,
             items: items.map((item) => ({
               product_id:
                 item.product.id,
@@ -497,6 +563,7 @@ export default function Checkout() {
               phone: user.phone,
               address: fullAddress,
               city,
+              state: "Telangana",
               pincode,
             },
 
@@ -571,7 +638,7 @@ export default function Checkout() {
             amount:
               Number(
                 data.amount ??
-                  totalPrice * 100
+                  grandTotal * 100
               ),
 
             currency:
@@ -663,9 +730,8 @@ export default function Checkout() {
                     return;
                   }
 
-                  await saveAddressToMongoDB();
-
                   clearCart();
+                  await fetchOrders();
 
                   setOrderResult({
                     id:
@@ -687,7 +753,7 @@ export default function Checkout() {
                       paymentMethod,
 
                     totalAmount:
-                      totalPrice,
+                      Number(data.total ?? grandTotal),
 
                     items:
                       items.map(
@@ -773,9 +839,8 @@ export default function Checkout() {
        * Backend has already created the real order.
        * Do NOT create another local order here.
        */
-      await saveAddressToMongoDB();
-
       clearCart();
+      await fetchOrders();
 
       setOrderResult({
                     id:
@@ -797,7 +862,7 @@ export default function Checkout() {
                       paymentMethod,
 
                     totalAmount:
-                      totalPrice,
+                      Number(data.total ?? grandTotal),
 
                     items:
                       items.map(
@@ -1495,13 +1560,26 @@ export default function Checkout() {
                   ))}
                 </div>
 
-                <div className="mt-4 border-t border-[#e4e9e3] pt-4">
-                  <div className="flex items-center justify-between">
+                {deliverySettingsError && (
+                  <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">
+                    Delivery charges could not be loaded. Refresh checkout before placing the order.
+                  </p>
+                )}
+                <div className="mt-4 space-y-2 border-t border-[#e4e9e3] pt-4">
+                  <div className="flex items-center justify-between text-xs text-[#718078]">
+                    <span>Items subtotal</span>
+                    <span>₹{totalPrice}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#718078]">
+                    <span>Delivery charge</span>
+                    <span>{deliverySettingsLoaded ? (deliveryCharge > 0 ? `₹${deliveryCharge}` : "Free") : "Loading..."}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
                     <span className="font-display text-lg font-bold text-[#293a30]">
                       Total
                     </span>
                     <span className="text-xl font-bold text-[#235c3a]">
-                      ₹{totalPrice}
+                      ₹{grandTotal}
                     </span>
                   </div>
                 </div>
@@ -1516,7 +1594,7 @@ export default function Checkout() {
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={handlePlaceOrder}
-                disabled={placingOrder}
+                disabled={placingOrder || !deliverySettingsLoaded || deliverySettingsError}
                 className="mt-5 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] px-5 font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-55"
               >
                 {placingOrder ? (
@@ -1524,12 +1602,12 @@ export default function Checkout() {
                 ) : paymentMethod === "cod" ? (
                   <>
                     <Truck className="h-4 w-4" />
-                    Place Order • ₹{totalPrice}
+                    Place Order • ₹{grandTotal}
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4" />
-                    Pay Securely • ₹{totalPrice}
+                    Pay Securely • ₹{grandTotal}
                   </>
                 )}
               </motion.button>

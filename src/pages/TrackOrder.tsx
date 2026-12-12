@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -156,7 +156,7 @@ export default function TrackOrder() {
     useState("");
 
   const apiUrl =
-    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_MOBILE_API_URL ||
     "";
 
 

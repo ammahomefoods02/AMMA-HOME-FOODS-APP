@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -17,8 +17,8 @@ import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
-const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:8000/api"
+const API = String(
+  import.meta.env.VITE_MOBILE_API_URL || ""
 ).replace(/\/$/, "");
 
 const GOOGLE_CLIENT_ID =
@@ -38,6 +38,9 @@ export default function Login() {
 
   const completeGoogleLogin = async (idToken: string) => {
     try {
+      if (!API) {
+        throw new Error("VITE_MOBILE_API_URL is not configured.");
+      }
       setLoading(true);
 
       const res = await fetch(`${API}/auth/google`, {
@@ -51,7 +54,6 @@ export default function Login() {
       });
 
       const data = await res.json().catch(() => ({}));
-
       if (!res.ok) {
         throw new Error(
           data?.detail ||
@@ -59,98 +61,24 @@ export default function Login() {
             "Backend Google login failed."
         );
       }
-      // Website Admin Google login may require the same 2FA
-      // challenge used by normal Website Admin login.
-      const token = data?.token || data?.access_token;
-
-      if (data?.requires_2fa && data?.challenge_token) {
-        const code = window.prompt(
-          "Enter the 6-digit Admin Authenticator code:"
+      const rawUser = data?.user;
+      if (
+        data?.requires_2fa ||
+        rawUser?.is_admin === true ||
+        rawUser?.role === "admin"
+      ) {
+        throw new Error(
+          "Admin accounts must use the website admin login with 2FA."
         );
-
-        if (!code || !/^\d{6}$/.test(code.trim())) {
-          throw new Error(
-            "Admin 2FA verification is required."
-          );
-        }
-
-        const verifyRes = await fetch(
-          `${API}/auth/admin/2fa/verify`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              challenge_token: data.challenge_token,
-              code: code.trim(),
-            }),
-          }
-        );
-
-        const verifyData =
-          await verifyRes.json().catch(() => ({}));
-
-        if (!verifyRes.ok || !verifyData?.token || !verifyData?.user) {
-          throw new Error(
-            verifyData?.detail ||
-              verifyData?.message ||
-              "Admin 2FA verification failed."
-          );
-        }
-
-        const adminUser = verifyData.user;
-
-        const loggedUser = {
-          id: adminUser._id || adminUser.id,
-          full_name:
-            adminUser.name ||
-            adminUser.full_name ||
-            "",
-          email: adminUser.email || "",
-          phone: adminUser.phone || "",
-          is_admin:
-            adminUser.role === "admin" ||
-            adminUser.is_admin === true,
-          access_token: verifyData.token,
-        };
-
-        localStorage.setItem(
-          "amma-user",
-          JSON.stringify({
-            id: loggedUser.id,
-            name: loggedUser.full_name,
-            email: loggedUser.email,
-            phone: loggedUser.phone,
-            isAdmin: loggedUser.is_admin,
-          })
-        );
-
-        localStorage.setItem(
-          "token",
-          verifyData.token
-        );
-
-        googleLogin(loggedUser);
-
-        toast({
-          title: "Admin Google login successful",
-        });
-
-        navigate("/admin", {
-          replace: true,
-        });
-
-        return;
       }
+
+      const token = data?.token || data?.access_token;
 
       if (!token || !data?.user) {
         throw new Error(
           "Invalid response received from the server."
         );
       }
-
-      const rawUser = data.user;
 
       const loggedUser = {
         id: rawUser._id || rawUser.id,
@@ -167,10 +95,6 @@ export default function Login() {
       };
 
 if (!loggedUser.id || !loggedUser.email) {
-  console.error(
-    "Google login returned incomplete user:",
-    rawUser
-  );
   throw new Error(
     "Google account information is incomplete."
   );
@@ -189,7 +113,7 @@ localStorage.setItem(
 
 localStorage.setItem("token", token);
 
-      googleLogin(loggedUser);
+      await googleLogin(loggedUser);
 
       toast({
         title: "Google login successful",

@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -50,7 +50,7 @@ export default function Signup() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/send-signup-otp`,
+        `${import.meta.env.VITE_MOBILE_API_URL}/auth/send-signup-otp`,
         {
           method: "POST",
           headers: {
@@ -74,8 +74,6 @@ export default function Signup() {
       toast({
         title: "OTP sent to your email",
       });
-
-      localStorage.setItem("signup-password", password);
 
       navigate("/verify-signup", {
         state: {

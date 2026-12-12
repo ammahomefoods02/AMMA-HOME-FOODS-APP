@@ -1,4 +1,5 @@
-﻿import "./CampaignSuite.css";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import "./CampaignSuite.css";
 import { API } from "@/lib/api";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";

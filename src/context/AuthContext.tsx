@@ -1,4 +1,4 @@
-﻿import React, {
+import React, {
   createContext,
   useCallback,
   useContext,
@@ -131,7 +131,7 @@ interface AuthContextType {
 
   googleLogin: (
     userData: GoogleLoginData
-  ) => void;
+  ) => Promise<void>;
 
   logout: () => Promise<void>;
 
@@ -466,7 +466,7 @@ export const AuthProvider: React.FC<{
       try {
         const apiUrl =
           import.meta.env
-            .VITE_API_URL || "";
+            .VITE_MOBILE_API_URL || "";
 
         const response =
           await fetch(
@@ -609,7 +609,7 @@ export const AuthProvider: React.FC<{
         try {
           const apiUrl =
             import.meta.env
-              .VITE_API_URL || "";
+              .VITE_MOBILE_API_URL || "";
 
           const response =
             await fetch(
@@ -709,7 +709,7 @@ export const AuthProvider: React.FC<{
         try {
           const apiUrl =
             import.meta.env
-              .VITE_API_URL || "";
+              .VITE_MOBILE_API_URL || "";
 
           const response =
             await fetch(
@@ -877,60 +877,33 @@ export const AuthProvider: React.FC<{
   const logout =
     useCallback(
       async () => {
+        const token = localStorage.getItem("token");
+        const apiUrl = String(
+          import.meta.env.VITE_MOBILE_API_URL || ""
+        ).replace(/\/$/, "");
+
         try {
-          if (user?.email) {
-            const apiUrl =
-              import.meta.env
-                .VITE_API_URL || "";
-
-            await fetch(
-              `${apiUrl}/auth/logout`,
-              {
-                method: "POST",
-
-                headers: {
-                  "Content-Type":
-                    "application/json",
-                },
-
-                body: JSON.stringify({
-                  email:
-                    user.email,
-
-                  name:
-                    user.name,
-                }),
-              }
-            );
+          if (token && apiUrl) {
+            await fetch(`${apiUrl}/auth/logout`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            });
           }
         } catch (error) {
-          console.error(
-            "Logout error:",
-            error
-          );
+          console.warn("Mobile sign-out request failed:", error);
         } finally {
-
-          localStorage.removeItem(
-            "amma-user"
-          );
-
-          localStorage.removeItem(
-            "user"
-          );
-
-          localStorage.removeItem(
-            "token"
-          );
-
-          localStorage.removeItem(
-            "amma-orders"
-          );
-
+          localStorage.removeItem("amma-user");
+          localStorage.removeItem("user");
+          localStorage.removeItem("token");
+          localStorage.removeItem("amma-orders");
+          localStorage.removeItem("signup-password");
           setUser(null);
           setOrders([]);
         }
       },
-      [user]
+      []
     );
 
   /*

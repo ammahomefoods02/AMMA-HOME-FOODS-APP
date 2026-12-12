@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -74,7 +74,7 @@ export default function ForgotPassword() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/forgot-password`,
+        `${import.meta.env.VITE_MOBILE_API_URL}/auth/forgot-password`,
         {
           method: "POST",
           headers: {
@@ -106,7 +106,7 @@ export default function ForgotPassword() {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/reset-password`,
+        `${import.meta.env.VITE_MOBILE_API_URL}/auth/reset-password`,
         {
           method: "POST",
           headers: {

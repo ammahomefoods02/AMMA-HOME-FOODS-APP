@@ -1,4 +1,5 @@
-﻿const WEBSITE_API = "https://api.ammahomepickles.in/api";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const WEBSITE_API = "https://api.ammahomepickles.in/api";
 
 const configured = String(import.meta.env.VITE_API_URL || "")
   .trim()

@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -74,7 +74,7 @@ export default function VerifySignup() {
       setLoading(true);
 
       const verifyRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/verify-signup-otp`,
+        `${import.meta.env.VITE_MOBILE_API_URL}/auth/verify-signup-otp`,
         {
           method: "POST",
           headers: {
@@ -93,46 +93,33 @@ export default function VerifySignup() {
         throw new Error(verifyData.detail || "OTP verification failed");
       }
 
-      const signupPassword = localStorage.getItem("signup-password");
-
-      if (!signupPassword) {
-        toast({
-          title: "Verified successfully. Please login.",
-        });
-
-        navigate("/login");
-        return;
+      if (!verifyData.access_token || !verifyData.user) {
+        throw new Error("Account verified, but the login session could not be created. Please log in.");
       }
 
-      const loginRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            password: signupPassword,
-          }),
-        }
-      );
+      const verifiedUser = verifyData.user;
+      const normalizedUser = {
+        id: verifiedUser.id || verifiedUser._id,
+        name: verifiedUser.full_name || verifiedUser.name || "",
+        email: verifiedUser.email || email,
+        phone: verifiedUser.phone || "",
+        isAdmin: verifiedUser.is_admin === true || verifiedUser.role === "admin",
+      };
 
-      const loginData = await loginRes.json();
-
-      if (!loginRes.ok) {
-        throw new Error(loginData.detail || "Auto login failed");
+      if (!normalizedUser.id || normalizedUser.isAdmin) {
+        throw new Error("This account must use the website admin login.");
       }
 
-      localStorage.setItem("amma-user", JSON.stringify(loginData.user));
-      localStorage.setItem("token", loginData.access_token);
+      localStorage.setItem("amma-user", JSON.stringify(normalizedUser));
+      localStorage.setItem("user", JSON.stringify(normalizedUser));
+      localStorage.setItem("token", verifyData.access_token);
       localStorage.removeItem("signup-password");
 
       toast({
         title: "Account verified successfully",
       });
 
-      navigate("/home");
+      window.location.replace("/home");
     } catch (err) {
       toast({
         title:
