@@ -10,6 +10,8 @@ import {
 } from "react-router-dom";
 import { useSwipeable } from "react-swipeable";
 import { App as CapacitorApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
 
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -61,6 +63,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let listener: { remove: () => void } | undefined;
+    let pushActionListener: { remove: () => Promise<void> } | undefined;
 
     CapacitorApp.addListener("backButton", () => {
       const noBackPages = ["/", "/home", "/login"];
@@ -74,8 +77,22 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
       listener = sub;
     });
 
+    if (Capacitor.isNativePlatform()) {
+      void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+        const type = String(notification.data?.type || "");
+        if (type === "order_status") {
+          navigate("/orders");
+        } else if (type === "marketing_campaign") {
+          navigate("/home");
+        }
+      }).then((sub) => {
+        pushActionListener = sub;
+      });
+    }
+
     return () => {
       listener?.remove();
+      void pushActionListener?.remove();
     };
   }, [location.pathname, navigate]);
 
