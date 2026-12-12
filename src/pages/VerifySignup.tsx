@@ -12,6 +12,11 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/api";
 
+interface SignupVerifyResponse {
+  user?: Record<string, unknown>;
+  csrf_token?: string;
+}
+
 export default function VerifySignup() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -85,7 +90,7 @@ export default function VerifySignup() {
         throw new Error("Signup details expired. Please start registration again.");
       }
 
-      const verifyData = await apiJson<any>("/auth/signup/verify-otp", {
+      const verifyData = await apiJson<SignupVerifyResponse>("/auth/signup/verify-otp", {
         method: "POST",
         body: JSON.stringify({
           name: signupDetails.name,
@@ -102,10 +107,10 @@ export default function VerifySignup() {
 
       const verifiedUser = verifyData.user;
       const normalizedUser = {
-        id: verifiedUser.id || verifiedUser._id,
-        name: verifiedUser.full_name || verifiedUser.name || "",
-        email: verifiedUser.email || email,
-        phone: verifiedUser.phone || "",
+        id: String(verifiedUser.id || verifiedUser._id || ""),
+        name: String(verifiedUser.full_name || verifiedUser.name || ""),
+        email: String(verifiedUser.email || email),
+        phone: String(verifiedUser.phone || ""),
         isAdmin: verifiedUser.is_admin === true || verifiedUser.role === "admin",
       };
 
