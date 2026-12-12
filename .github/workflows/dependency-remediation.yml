@@ -1,0 +1,62 @@
+name: Dependency Security Remediation
+
+on:
+  push:
+    branches:
+      - release/live-app-integration
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  safe-audit-fix:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout remediation branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/live-app-integration
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Apply non-breaking audit fixes only
+        run: npm audit fix --no-fund --no-progress
+
+      - name: Reinstall updated lockfile
+        run: npm ci
+
+      - name: Report remaining vulnerabilities
+        run: |
+          npm audit --json > npm-audit-after-fix.json || true
+          node --input-type=commonjs -e 'const r=require("./npm-audit-after-fix.json"); console.log("Remaining vulnerability totals:", JSON.stringify(r.metadata?.vulnerabilities || {})); for (const [name, v] of Object.entries(r.vulnerabilities || {})) console.log(name + " | " + v.severity + " | direct=" + v.isDirect + " | fix=" + JSON.stringify(v.fixAvailable));'
+
+      - name: Run frontend lint, tests and production build
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Check legacy backend Python syntax
+        run: python -m compileall -q backend
+
+      - name: Commit tested dependency updates
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No non-breaking dependency updates were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "fix: apply tested non-breaking dependency security updates"
+          git push origin HEAD:release/live-app-integration
