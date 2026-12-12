@@ -1,15 +1,14 @@
 import type { Product } from "@/data/products";
-
-const API_URL = String(
-  import.meta.env.VITE_API_URL || ""
-).replace(/\/$/, "");
+import { API } from "@/lib/api";
 
 type ApiProduct = {
   id?: string;
+  _id?: string;
   name?: string;
   subtitle?: string;
   description?: string;
   image?: string;
+  images?: unknown;
   category?: string;
   tags?: unknown;
   variants?: unknown;
@@ -44,10 +43,12 @@ function normalizeCategory(
 function normalizeVariants(
   product: ApiProduct
 ): Product["variants"] {
-  const source = Array.isArray(product.variants)
+  const source = Array.isArray(product.variants) && product.variants.length
     ? product.variants
     : Array.isArray(product.prices)
     ? product.prices
+    : product.prices && typeof product.prices === "object"
+    ? Object.entries(product.prices as Record<string, unknown>).map(([weight, price]) => ({ weight, price }))
     : [];
 
   return source
@@ -72,12 +73,14 @@ function normalizeProduct(
   const name = String(data.name || "");
 
   return {
-    id: String(data.id || ""),
+    id: String(data.id || data._id || ""),
     name,
     subtitle: String(data.subtitle || ""),
     description: String(data.description || ""),
     image: String(
-      data.image || "/icon-192.png"
+      data.image ||
+      (Array.isArray(data.images) ? data.images.find((value) => typeof value === "string" && value.trim()) : "") ||
+      "/icon-192.png"
     ),
 
     category: normalizeCategory(
@@ -114,7 +117,7 @@ function normalizeProduct(
 
 export async function getProducts(): Promise<Product[]> {
   const response = await fetch(
-    `${API_URL}/products`
+    `${API}/products`
   );
 
   if (!response.ok) {
@@ -143,7 +146,7 @@ export async function getProductsByCategory(
   category: string
 ): Promise<Product[]> {
   const response = await fetch(
-    `${API_URL}/products?category=${encodeURIComponent(
+    `${API}/products?category=${encodeURIComponent(
       category
     )}`
   );
@@ -174,7 +177,7 @@ export async function getProduct(
   productId: string
 ): Promise<Product> {
   const response = await fetch(
-    `${API_URL}/products/${encodeURIComponent(
+    `${API}/products/${encodeURIComponent(
       productId
     )}`
   );

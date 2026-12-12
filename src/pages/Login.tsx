@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -17,17 +17,13 @@ import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
-const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:8000/api"
-).replace(/\/$/, "");
-
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 export default function Login() {
   const navigate = useNavigate();
 
-  const { login, googleLogin } = useAuth();
+  const { login, googleLogin, refreshSession, user, loading: authLoading } = useAuth();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -35,187 +31,31 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  const [checkingAdminSession, setCheckingAdminSession] = useState(false);
 
   const completeGoogleLogin = async (idToken: string) => {
     try {
       setLoading(true);
-
-      const res = await fetch(`${API}/auth/google`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          credential: idToken,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          data?.detail ||
-            data?.message ||
-            "Backend Google login failed."
-        );
-      }
-      // Website Admin Google login may require the same 2FA
-      // challenge used by normal Website Admin login.
-      const token = data?.token || data?.access_token;
-
-      if (data?.requires_2fa && data?.challenge_token) {
-        const code = window.prompt(
-          "Enter the 6-digit Admin Authenticator code:"
-        );
-
-        if (!code || !/^\d{6}$/.test(code.trim())) {
-          throw new Error(
-            "Admin 2FA verification is required."
-          );
-        }
-
-        const verifyRes = await fetch(
-          `${API}/auth/admin/2fa/verify`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              challenge_token: data.challenge_token,
-              code: code.trim(),
-            }),
-          }
-        );
-
-        const verifyData =
-          await verifyRes.json().catch(() => ({}));
-
-        if (!verifyRes.ok || !verifyData?.token || !verifyData?.user) {
-          throw new Error(
-            verifyData?.detail ||
-              verifyData?.message ||
-              "Admin 2FA verification failed."
-          );
-        }
-
-        const adminUser = verifyData.user;
-
-        const loggedUser = {
-          id: adminUser._id || adminUser.id,
-          full_name:
-            adminUser.name ||
-            adminUser.full_name ||
-            "",
-          email: adminUser.email || "",
-          phone: adminUser.phone || "",
-          is_admin:
-            adminUser.role === "admin" ||
-            adminUser.is_admin === true,
-          access_token: verifyData.token,
-        };
-
-        localStorage.setItem(
-          "amma-user",
-          JSON.stringify({
-            id: loggedUser.id,
-            name: loggedUser.full_name,
-            email: loggedUser.email,
-            phone: loggedUser.phone,
-            isAdmin: loggedUser.is_admin,
-          })
-        );
-
-        localStorage.setItem(
-          "token",
-          verifyData.token
-        );
-
-        googleLogin(loggedUser);
-
-        toast({
-          title: "Admin Google login successful",
-        });
-
-        navigate("/admin", {
-          replace: true,
-        });
-
-        return;
-      }
-
-      if (!token || !data?.user) {
-        throw new Error(
-          "Invalid response received from the server."
-        );
-      }
-
-      const rawUser = data.user;
-
-      const loggedUser = {
-        id: rawUser._id || rawUser.id,
-        full_name:
-          rawUser.name ||
-          rawUser.full_name ||
-          "",
-        email: rawUser.email || "",
-        phone: rawUser.phone || "",
-        is_admin:
-          rawUser.role === "admin" ||
-          rawUser.is_admin === true,
-        access_token: token,
-      };
-
-if (!loggedUser.id || !loggedUser.email) {
-  console.error(
-    "Google login returned incomplete user:",
-    rawUser
-  );
-  throw new Error(
-    "Google account information is incomplete."
-  );
-}
-
-localStorage.setItem(
-  "amma-user",
-  JSON.stringify({
-    id: loggedUser.id,
-    name: loggedUser.full_name,
-    email: loggedUser.email,
-    phone: loggedUser.phone,
-    isAdmin: loggedUser.is_admin,
-  })
-);
-
-localStorage.setItem("token", token);
-
-      googleLogin(loggedUser);
-
-      toast({
-        title: "Google login successful",
-      });
-
-      navigate("/home", {
-        replace: true,
-      });
+      await googleLogin(idToken);
+      toast({ title: "Google login successful" });
+      navigate("/home", { replace: true });
     } catch (error: unknown) {
-  console.error(
-    "Google backend login failed:",
-    error
-  );
-
-  toast({
-    title: "Google Login Failed",
-    description:
-      error instanceof Error
-        ? error.message
-        : "Unable to sign in with Google.",
-    variant: "destructive",
-  });
+      console.error("Google backend login failed:", error);
+      toast({
+        title: "Google Login Failed",
+        description: error instanceof Error ? error.message : "Unable to sign in with Google.",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(user.isAdmin ? "/admin" : "/home", { replace: true });
+    }
+  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     const initializeGoogle = async () => {
@@ -270,6 +110,25 @@ if (hasGoogleCallback) {
 
     initializeGoogle();
   }, []);
+
+  const verifyWebsiteAdminSession = async () => {
+    setCheckingAdminSession(true);
+    try {
+      const verified = await refreshSession();
+      if (verified?.isAdmin) {
+        toast({ title: "Website Admin session verified" });
+        navigate("/admin", { replace: true });
+      } else {
+        toast({
+          title: "Admin session not found",
+          description: "Complete the Website Admin 2FA login first, then verify again.",
+          variant: "destructive",
+        });
+      }
+    } finally {
+      setCheckingAdminSession(false);
+    }
+  };
 
   const handleLogin = async (
     e: React.FormEvent
@@ -552,6 +411,30 @@ if (hasGoogleCallback) {
                   Sign Up
                 </Link>
               </p>
+
+              <div className="rounded-2xl border border-[#e8d7a4] bg-[#fffaf0] p-3 text-center">
+                <p className="text-xs font-semibold text-[#6b5730]">
+                  Store administrator?
+                </p>
+                <p className="mt-1 text-[10px] leading-5 text-[#82765f]">
+                  Administrator access uses the existing Website Admin login and mandatory 2FA verification.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => window.open("https://www.ammahomepickles.in/login", "_blank", "noopener,noreferrer")}
+                  className="mt-2 text-xs font-bold text-[#39764d] underline underline-offset-2"
+                >
+                  Open Website Admin Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void verifyWebsiteAdminSession()}
+                  disabled={checkingAdminSession}
+                  className="mt-3 block w-full text-xs font-semibold text-[#39764d] disabled:opacity-60"
+                >
+                  {checkingAdminSession ? "Checking session..." : "I completed 2FA — verify session"}
+                </button>
+              </div>
 
               <div className="flex items-center justify-center gap-2 pt-1 text-[9px] text-[#8a938c]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#39764d]" />

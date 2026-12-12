@@ -10,11 +10,18 @@ def get_client():
     return razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
 
 
-def create_order(amount_rupees: int, receipt: str):
+def create_order(amount_rupees: float, receipt: str):
     client = get_client()
     if not client:
         return None
-    return client.order.create({"amount": int(amount_rupees) * 100, "currency": "INR", "receipt": receipt})
+    amount_paise = int(round(float(amount_rupees) * 100))
+    if amount_paise <= 0:
+        raise ValueError("Razorpay order amount must be greater than zero")
+    return client.order.create({
+        "amount": amount_paise,
+        "currency": "INR",
+        "receipt": receipt,
+    })
 
 
 def verify_signature(order_id: str, payment_id: str, signature: str) -> bool:

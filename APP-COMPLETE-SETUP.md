@@ -1,118 +1,121 @@
-# Amma Home Foods App — Complete Separate System
+# Amma Home Foods App — Live Integration and Deployment
 
-This project is intentionally **separate from the Website project**.
+## 1. Production architecture
 
-## Architecture
+The app frontend is a separate React/Vite/Capacitor interface, but it uses the existing Website API as the single production backend.
 
 ```text
-Android / App Frontend
+App frontend (web / Android)
         |
+        | HTTPS + HttpOnly session cookie + CSRF
         v
-App FastAPI Backend (separate Render service)
+https://api.ammahomepickles.in/api
         |
-        +--> SAME MongoDB database as Website
-        +--> SAME Razorpay account
-        +--> SAME Shiprocket account
-        +--> Resend email
-        +--> WhatsApp Cloud API
-        +--> MSG91 SMS
-        +--> Instagram/Meta webhook + DM
+        +--> Shared MongoDB customer and product data
+        +--> Website authentication and admin 2FA
+        +--> Addresses, checkout, orders and invoices
+        +--> Razorpay and COD
+        +--> Shiprocket and tracking updates
+        +--> Email, SMS, WhatsApp and campaigns
 ```
 
-The Website source is not included in this project and must not be merged into it.
+Do not deploy a second production backend for this integration. The `backend/` folder is the earlier standalone App API and is retained for reference. It has a different authentication model and must not be treated as the active production API.
 
-## App now includes
+## 2. Authentication
 
-- Customer signup/login/OTP/password reset
-- Verified Google ID-token login
-- Products + variants from shared MongoDB
-- Server-side price validation at checkout
-- Server-backed cart
-- Saved addresses with ownership protection
-- COD and Razorpay payments
-- Razorpay payment verification + webhook
-- PDF Order Summary + Invoice generation
-- Customer order email with PDFs
-- Admin order email alerts
-- WhatsApp order notification
-- WhatsApp shipment/tracking notification
-- MSG91 order/tracking SMS
-- Shiprocket order creation
-- Shiprocket AWB assignment
-- Shiprocket webhook
-- Live Shiprocket tracking
-- Delivery-boy records and order assignment
-- Admin status updates
-- Admin invoice regeneration/download
-- Admin customer/contacts/product/order views
-- Admin notification controls
-- Instagram webhook verification + automated DM replies
-- Shared MongoDB-compatible order fields (`order_id`, `order_number`, `total`, `total_amount`, `payment`, `payment_method`, etc.)
-- App-specific Capacitor/Android functionality remains independent
+### Customers
+- Email/password login uses the Website API.
+- Signup uses the Website API's email/phone OTP flow.
+- Password recovery uses the Website API OTP flow.
+- Google login sends the verified Google ID token to the Website API.
+- Sessions are held in an HttpOnly API cookie; the frontend does not use a localStorage JWT.
 
-## Render backend settings
+### Administrators
+- Use the existing Website Admin password login and authenticator 2FA.
+- The app opens the Website Admin login in a separate tab.
+- After 2FA succeeds, return to the app and verify the existing session.
+- The app checks the protected `/admin/stats` endpoint. A browser-stored role flag is never sufficient for admin access.
+- Keep the App backend's blanket admin denial in place; do not remove it as a shortcut.
 
-For the App backend Render service:
+## 3. Frontend environment
 
-- Root Directory: `backend`
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
-- Branch: `main`
-- Auto Deploy: On Commit
-- `ENV=production`
+Set:
 
-Do not point this service at the Website repository.
+```env
+VITE_API_URL=https://api.ammahomepickles.in/api
+VITE_GOOGLE_CLIENT_ID=your-approved-public-google-oauth-client-id
+```
 
-## Environment variables
+The API URL must include `/api`. The client ID is public OAuth configuration, not a private secret. Keep all provider secrets on the Website API server.
 
-Use `backend/.env.example` as the template. Put real secrets only in Render Environment Variables or an ignored local `.env`.
+## 4. Cloudflare Pages deployment
 
-Important shared values:
+Recommended frontend settings:
 
-- `MONGODB_URL` and `DATABASE_NAME` must point to the same database used by the Website.
-- Razorpay secret stays in the App backend only.
-- Shiprocket credentials stay in the App backend only.
-- WhatsApp token stays in the App backend only.
-- Resend/MSG91/Instagram secrets stay in the App backend only.
+- Repository: `ammahomefoods02/AMMA-HOME-FOODS-APP`
+- Production branch: merge the reviewed integration branch into `main` only after all release gates pass
+- Build command: `npm ci && npm run build`
+- Build output directory: `dist`
+- Environment variables: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`
+- Configure the app's custom domain in Cloudflare Pages after verifying the build and API session flow.
 
-The Android app must never contain private backend credentials.
+The Wrangler configuration already sets single-page-app fallback for client-side routes.
 
-## Webhook endpoints
+## 5. Required production checks
 
-Use the App backend URL:
+### Website API security — release blocker
+The current Website API's recursive `clean_doc()` serializer converts MongoDB values but does not filter sensitive user/session fields. Before release, the Website API must remove password hashes, OTP values/hashes, admin TOTP secrets, recovery-code hashes, session token hashes and CSRF hashes from every user-facing response. This includes login/session responses, `/auth/me`, admin customer/order details and raw collection views. The App UI has been changed not to request `/auth/me` or raw session/OTP collections, but that does not replace the backend fix.
 
-- Shiprocket: `/shiprocket/webhook`
-- Razorpay: `/razorpay/webhook`
-- Instagram: `/instagram-webhook`
+The GitHub integration currently has write access to this App repository but read-only access to the Website repository, so the Website API security change still needs an authorized write path.
 
-If the same Shiprocket/Razorpay/Instagram account is currently configured to deliver the same event to the Website, do not register duplicate competing handlers for the same event. Choose the canonical webhook receiver and let both systems read shared MongoDB state.
+### CORS and cookies
+- Confirm `https://app.ammahomepickles.in` remains in the Website API's exact CORS/auth-origin allow-list.
+- Confirm credentialed CORS is enabled and `X-CSRF-Token` is accepted.
+- Keep the API session cookie HttpOnly, Secure in production, SameSite=Lax and host-only on the API host.
 
-## Shared database rule
+### Customer and commerce flows
+- Email/password login and logout
+- Signup OTP and password-reset OTP
+- Google login on web and Android
+- Add/update mobile number
+- Product list, images, variants and offers
+- Saved-address create/update/delete and ownership checks
+- Server-authoritative product prices and delivery charges
+- COD order creation and pending payment status
+- Razorpay order creation, server amount, signature verification and success handling
+- Customer order history and account-owned tracking information
+- Invoice download and notifications
 
-Both systems can create/read orders. App-created orders are marked `source: "app"`; Website-created orders can keep their existing source. Both systems use the same order collection.
+### Admin flows
+- Website Admin password login and 2FA
+- Session verification from the app
+- Orders, customer records, products, delivery settings and campaign tools
+- Image uploads with session cookie and CSRF token
+- COD collection, invoice download and Shiprocket creation
+- No raw password/OTP/session/2FA data in the app dashboard
 
-## Local development
+## 6. Local development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Backend:
+For a local Website API, set `VITE_API_URL` to its local API base ending in `/api`. Do not point the integrated app at the old standalone App API unless intentionally testing that legacy backend.
+
+## 7. Android build
 
 ```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app:app --reload --port 8000
+npm ci
+npm run build
+npx cap sync android
 ```
 
-Set `VITE_API_URL=http://localhost:8000` for local frontend testing.
+Open the Android project in Android Studio and build the signed release there. Never bundle private API credentials into the Android app.
 
-## Production safety
+## 8. Deployment safety
 
-- Do not commit `.env` files.
-- Rotate any credentials that were previously stored in old repository history.
-- Keep Google ID-token verification enabled.
-- Do not reintroduce the old unauthenticated Google email fallback.
-- Do not trust client-side product prices; checkout resolves prices from MongoDB.
-- Do not create a second Shiprocket shipment when an order already has a shipment ID/AWB.
+- Keep `main` unchanged until the integration branch passes review and tests.
+- Do not deploy the App backend as a second production API.
+- Do not register duplicate Razorpay, Shiprocket or Instagram webhook receivers.
+- Do not merge or deploy while the Website API security blocker remains unresolved.

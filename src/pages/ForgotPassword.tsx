@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { apiJson } from "@/lib/api";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -73,24 +74,16 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/forgot-password`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ email }),
-        }
-      );
+      await apiJson("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      setOtpSent(true);
+      setOtpDigits(["", "", "", "", "", ""]);
+      setSeconds(600);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Unable to send recovery OTP.");
 
-      if (res.ok) {
-        setOtpSent(true);
-        setOtpDigits(["", "", "", "", "", ""]);
-        setSeconds(600);
-      } else {
-        alert("Email not found");
-      }
     } finally {
       setLoading(false);
     }
@@ -105,27 +98,19 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/reset-password`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            otp,
-            new_password: newPassword,
-          }),
-        }
-      );
+      await apiJson("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          otp,
+          password: newPassword,
+        }),
+      });
+      alert("Password reset successful");
+      navigate("/login");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Invalid or expired OTP.");
 
-      if (res.ok) {
-        alert("Password reset successful");
-        navigate("/login");
-      } else {
-        alert("Invalid or expired OTP");
-      }
     } finally {
       setLoading(false);
     }

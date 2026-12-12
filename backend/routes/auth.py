@@ -1,13 +1,15 @@
 from datetime import datetime, timedelta, timezone
 import random
+import uuid
+import secrets
 from pydantic import BaseModel, EmailStr, Field
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Header
 from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 from models import UserSignup, UserLogin
-from utils.jwt_handler import create_access_token
+from utils.jwt_handler import create_access_token, decode_access_token
 from config import settings
 from limiter import limiter
 from utils.email_service import send_email
@@ -40,22 +42,73 @@ class VerifySignupOtpRequest(BaseModel):
 
 
 def _user_response(user: dict) -> dict:
-    email = str(user.get("email", "")).lower()
-    role = user.get("role") or ("admin" if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL else "customer")
+    email = str(user.get("email", "")).strip().lower()
+    role = str(user.get("role") or "customer").strip().lower()
     return {
         "id": str(user["_id"]),
         "email": email,
         "phone": user.get("phone", ""),
-        "full_name": user.get("full_name", ""),
+        "full_name": user.get("full_name") or user.get("name") or "",
         "picture": user.get("picture", ""),
-        "is_admin": role == "admin" or (settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL),
+        "is_admin": role == "admin",
         "role": role,
     }
 
 
+def _require_customer(user: dict) -> None:
+    role = str(user.get("role") or "customer").strip().lower()
+    email = str(user.get("email") or "").strip().lower()
+    admin_email = str(settings.ADMIN_EMAIL or "").strip().lower()
+    if (
+        role == "admin"
+        or user.get("is_admin") is True
+        or (admin_email and email == admin_email)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin accounts must use the website admin login with 2FA.",
+        )
+
+
 def _token_for(user: dict) -> str:
     data = _user_response(user)
-    return create_access_token({"sub": data["id"], "email": data["email"], "role": data["role"]})
+    return create_access_token({
+        "sub": data["id"],
+        "email": data["email"],
+        "role": data["role"],
+        "jti": uuid.uuid4().hex,
+    })
+
+
+@router.post("/logout")
+async def logout(authorization: str | None = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        return {"message": "Signed out"}
+
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        payload = decode_access_token(token)
+    except Exception:
+        return {"message": "Signed out"}
+
+    token_id = str(payload.get("jti") or "").strip()
+    expires_at = payload.get("exp")
+    if token_id and expires_at:
+        from datetime import datetime, timezone
+
+        await db.revoked_tokens.create_index("expires_at", expireAfterSeconds=0)
+        await db.revoked_tokens.update_one(
+            {"jti": token_id},
+            {
+                "$setOnInsert": {
+                    "jti": token_id,
+                    "expires_at": datetime.fromtimestamp(int(expires_at), timezone.utc),
+                    "created_at": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+    return {"message": "Signed out"}
 
 
 @router.post("/signup")
@@ -64,10 +117,18 @@ async def signup(request: Request, body: UserSignup):
     email = body.email.lower()
     if await db.users.find_one({"email": email}):
         raise HTTPException(400, "Email already registered")
-    role = "admin" if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL else "customer"
+    password_hash = pwd.hash(body.password)
     user = {
-        "full_name": body.full_name.strip(), "email": email, "phone": body.phone,
-        "password": pwd.hash(body.password), "is_verified": True, "role": role,
+        "name": body.full_name.strip(),
+        "full_name": body.full_name.strip(),
+        "email": email,
+        "phone": body.phone,
+        "password_hash": password_hash,
+        "password": password_hash,
+        "provider": "email",
+        "is_verified": True,
+        "email_verified": True,
+        "role": "customer",
         "created_at": datetime.now(timezone.utc),
     }
     result = await db.users.insert_one(user); user["_id"] = result.inserted_id
@@ -80,12 +141,19 @@ async def signup(request: Request, body: UserSignup):
 async def login(request: Request, body: UserLogin):
     email = body.email.lower()
     user = await db.users.find_one({"email": email})
-    if not user or not user.get("password") or not pwd.verify(body.password, user["password"]):
+    stored_hash = (user or {}).get("password_hash") or (user or {}).get("password")
+    if not user or not stored_hash:
         raise HTTPException(401, "Invalid credentials")
-    if user.get("role") != "admin" and settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL:
-        await db.users.update_one({"_id": user["_id"]}, {"$set": {"role": "admin"}})
-        user["role"] = "admin"
-    send_email(email, "Login Alert - Amma Home Foods", f"Hi {user.get('full_name', 'User')},\n\nYou logged in successfully.")
+    try:
+        valid_password = pwd.verify(body.password, stored_hash)
+    except Exception:
+        valid_password = False
+    if not valid_password:
+        raise HTTPException(401, "Invalid credentials")
+
+    _require_customer(user)
+    display_name = user.get("name") or user.get("full_name") or "User"
+    send_email(email, "Login Alert - Amma Home Foods", f"Hi {display_name},\n\nYou logged in successfully.")
     return {"access_token": _token_for(user), "user": _user_response(user)}
 
 
@@ -93,33 +161,73 @@ async def login(request: Request, body: UserLogin):
 @limiter.limit("5/minute")
 async def google_login(request: Request, body: dict):
     credential = body.get("credential") or body.get("id_token")
-    if not credential or not settings.GOOGLE_CLIENT_ID:
-        raise HTTPException(400, "A verified Google ID token is required")
+    allowed_client_ids = set(settings.GOOGLE_CLIENT_IDS or [])
+    if settings.GOOGLE_CLIENT_ID:
+        allowed_client_ids.add(settings.GOOGLE_CLIENT_ID.strip())
+
+    if not credential or not allowed_client_ids:
+        raise HTTPException(400, "Google Sign-In is not configured")
+
     try:
-        info = id_token.verify_oauth2_token(credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID)
+        # Verify signature, issuer and expiry first. Audience is then checked
+        # against the explicit server-side allow-list (web and/or Android IDs).
+        info = id_token.verify_oauth2_token(
+            credential,
+            google_requests.Request(),
+            audience=None,
+        )
+        raw_audience = info.get("aud")
+        audiences = (
+            set(raw_audience)
+            if isinstance(raw_audience, list)
+            else {str(raw_audience or "")}
+        )
+        if not audiences.intersection(allowed_client_ids):
+            raise ValueError("Unapproved Google OAuth audience")
+
+        authorized_party = str(info.get("azp") or "").strip()
+        if authorized_party and authorized_party not in allowed_client_ids:
+            raise ValueError("Unapproved Google authorized party")
+        if len(audiences) > 1 and authorized_party not in allowed_client_ids:
+            raise ValueError("Google token is missing an approved authorized party")
     except Exception as exc:
-        print("Google verification error:", exc)
+        print("Google verification error:", type(exc).__name__)
         raise HTTPException(401, "Google token verification failed")
     if not info.get("email_verified"):
         raise HTTPException(401, "Google email is not verified")
-    email = str(info.get("email", "")).lower()
+    email = str(info.get("email", "")).strip().lower()
     if not email:
         raise HTTPException(400, "Google account email missing")
     user = await db.users.find_one({"email": email})
-    role = "admin" if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL else "customer"
-    if not user:
-        user = {
-            "email": email, "full_name": info.get("name") or email.split("@")[0], "phone": "",
-            "password": "", "google": True, "picture": info.get("picture", ""),
-            "is_verified": True, "role": role, "created_at": datetime.now(timezone.utc),
-        }
-        result = await db.users.insert_one(user); user["_id"] = result.inserted_id
-    else:
-        updates = {"google": True, "is_verified": True}
-        if role == "admin": updates["role"] = "admin"
-        if info.get("picture"): updates["picture"] = info["picture"]
+    if user:
+        _require_customer(user)
+        updates = {"google": True, "is_verified": True, "email_verified": True}
+        if info.get("picture"):
+            updates["picture"] = info["picture"]
+        if not user.get("name") and info.get("name"):
+            updates["name"] = info["name"]
         await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
         user.update(updates)
+    else:
+        display_name = info.get("name") or email.split("@")[0]
+        random_hash = pwd.hash(secrets.token_urlsafe(32))
+        user = {
+            "email": email,
+            "name": display_name,
+            "full_name": display_name,
+            "phone": "",
+            "password_hash": random_hash,
+            "password": "",
+            "provider": "google",
+            "google": True,
+            "picture": info.get("picture", ""),
+            "is_verified": True,
+            "email_verified": True,
+            "role": "customer",
+            "created_at": datetime.now(timezone.utc),
+        }
+        result = await db.users.insert_one(user)
+        user["_id"] = result.inserted_id
     return {"access_token": _token_for(user), "user": _user_response(user)}
 
 
@@ -149,8 +257,19 @@ async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
     if not record: raise HTTPException(400, "Invalid OTP")
     if record["expires_at"] < now: raise HTTPException(400, "OTP expired")
     if await db.users.find_one({"email": email}): raise HTTPException(400, "Email already registered")
-    role = "admin" if settings.ADMIN_EMAIL and email == settings.ADMIN_EMAIL else "customer"
-    user = {"full_name": record["full_name"], "email": email, "phone": record["phone"], "password": record["password"], "is_verified": True, "role": role, "created_at": now}
+    user = {
+        "name": record["full_name"],
+        "full_name": record["full_name"],
+        "email": email,
+        "phone": record["phone"],
+        "password_hash": record["password"],
+        "password": record["password"],
+        "provider": "email",
+        "is_verified": True,
+        "email_verified": True,
+        "role": "customer",
+        "created_at": now,
+    }
     result = await db.users.insert_one(user); user["_id"] = result.inserted_id
     await db.signup_otps.update_one({"_id": record["_id"]}, {"$set": {"used": True}})
     send_email(email, "Welcome to Amma Home Foods", "Your account has been verified successfully.")
@@ -160,8 +279,9 @@ async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
 async def forgot_password(request: Request, body: ForgotPasswordRequest):
-    email = body.email.lower(); user = await db.users.find_one({"email": email})
+    email = body.email.strip().lower(); user = await db.users.find_one({"email": email})
     if not user: raise HTTPException(404, "Email not registered")
+    _require_customer(user)
     otp = str(random.randint(100000, 999999)); now = datetime.now(timezone.utc)
     await db.password_otps.delete_many({"email": email})
     await db.password_otps.insert_one({"email": email, "otp": otp, "expires_at": now + timedelta(minutes=10), "used": False, "created_at": now})
@@ -176,7 +296,15 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
     record = await db.password_otps.find_one({"email": email, "otp": body.otp, "used": False})
     if not record: raise HTTPException(400, "Invalid OTP")
     if record["expires_at"] < now: raise HTTPException(400, "OTP expired")
-    await db.users.update_one({"email": email}, {"$set": {"password": pwd.hash(body.new_password)}})
+    account = await db.users.find_one({"email": email})
+    if not account:
+        raise HTTPException(400, "Invalid password reset request")
+    _require_customer(account)
+    new_hash = pwd.hash(body.new_password)
+    await db.users.update_one(
+        {"email": email},
+        {"$set": {"password_hash": new_hash, "password": new_hash}},
+    )
     await db.password_otps.update_one({"_id": record["_id"]}, {"$set": {"used": True}})
     send_email(email, "Password changed - Amma Home Foods", "Your password has been changed successfully.")
     return {"message": "Password updated successfully"}

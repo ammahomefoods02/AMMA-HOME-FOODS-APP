@@ -1,0 +1,128 @@
+name: Production API smoke checks
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - release/live-app-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-api:
+    name: Verify production API health and App CORS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API health and database connectivity
+        env:
+          API_BASE: https://api.ammahomepickles.in/api
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          headers="$(mktemp)"
+          trap 'rm -f "$body" "$headers"' EXIT
+          healthy=0
+          for attempt in $(seq 1 12); do
+            result="$(curl --silent --show-error --max-time 15 --dump-header "$headers" --output "$body" --write-out '%{http_code}|%{content_type}' "$API_BASE/health" || true)"
+            IFS='|' read -r status content_type <<< "$result"
+            if [[ "$status" == "200" && "$content_type" == application/json* ]]; then
+              if python - "$body" <<'PY'
+          import json
+          import sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as stream:
+                  data = json.load(stream)
+          except Exception:
+              raise SystemExit(1)
+          if data.get("ok") is not True or data.get("service") != "Amma Home Foods API":
+              raise SystemExit(1)
+          PY
+              then
+                healthy=1
+                echo "Production API health endpoint and database ping passed."
+                break
+              fi
+            fi
+            echo "API is not ready yet (attempt $attempt/12); retrying in 5 seconds."
+            sleep 5
+          done
+          if [[ "$healthy" != "1" ]]; then
+            echo "Production API did not return a valid health JSON response."
+            echo "Last HTTP status: ${status:-unavailable}"
+            echo "Last content type: ${content_type:-unavailable}"
+            echo "Last response preview (first 300 bytes):"
+            head -c 300 "$body" || true
+            echo
+            exit 1
+          fi
+
+      - name: Verify credentialed CORS preflight for the App origin
+        if: always()
+        env:
+          API_BASE: https://api.ammahomepickles.in/api
+          APP_ORIGIN: https://app.ammahomepickles.in
+        run: |
+          set -euo pipefail
+          headers="$(mktemp)"
+          trap 'rm -f "$headers"' EXIT
+          cors_ok=0
+          for attempt in $(seq 1 12); do
+            status="$(curl --silent --show-error --max-time 15 --dump-header "$headers" --output /dev/null --write-out '%{http_code}' --request OPTIONS "$API_BASE/health" --header "Origin: $APP_ORIGIN" --header 'Access-Control-Request-Method: GET' --header 'Access-Control-Request-Headers: content-type,x-csrf-token' || true)"
+            if python - "$headers" "$status" "$APP_ORIGIN" <<'PY'
+          import sys
+          path, status, origin = sys.argv[1:]
+          headers = {}
+          with open(path, encoding="latin-1") as stream:
+              for line in stream:
+                  if ":" in line:
+                      key, value = line.split(":", 1)
+                      headers[key.strip().lower()] = value.strip()
+          if status not in {"200", "204"}:
+              raise SystemExit(1)
+          if headers.get("access-control-allow-origin") != origin:
+              raise SystemExit(1)
+          if headers.get("access-control-allow-credentials", "").lower() != "true":
+              raise SystemExit(1)
+          allowed = {item.strip().lower() for item in headers.get("access-control-allow-headers", "").split(",")}
+          if "x-csrf-token" not in allowed or "content-type" not in allowed:
+              raise SystemExit(1)
+          PY
+            then
+              cors_ok=1
+              echo "App origin, credentialed CORS and CSRF headers passed."
+              break
+            fi
+            echo "App CORS preflight is not ready yet (attempt $attempt/12); retrying in 5 seconds."
+            sleep 5
+          done
+          if [[ "$cors_ok" != "1" ]]; then
+            echo "Production CORS preflight did not allow the App origin with credentials and CSRF headers."
+            sed -n '1,16p' "$headers"
+            exit 1
+          fi
+
+      - name: Verify production App frontend after main deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          headers="$(mktemp)"
+          trap 'rm -f "$body" "$headers"' EXIT
+          status="$(curl --silent --show-error --max-time 25 --dump-header "$headers" --output "$body" --write-out '%{http_code}' https://app.ammahomepickles.in/ || true)"
+          if [[ "$status" != "200" ]]; then
+            echo "App custom domain returned HTTP $status."
+            sed -n '1,16p' "$headers"
+            exit 1
+          fi
+          python - "$body" <<'PY'
+          import sys
+          html = open(sys.argv[1], encoding="utf-8").read().lower()
+          if "<html" not in html or 'id="root"' not in html:
+              raise SystemExit("App custom domain did not return the built React application.")
+          print("Production App domain is serving the React application.")
+          PY

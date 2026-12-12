@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -21,14 +21,17 @@ import {
 
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { apiJson } from "@/lib/api";
 
 type SavedAddress = {
   _id?: string;
   user_id?: string;
   name?: string;
   phone?: string;
+  address?: string;
   house?: string;
   street?: string;
+  label?: string;
   city?: string;
   state?: string;
   pincode?: string;
@@ -91,6 +94,21 @@ interface RazorpayResponse {
   razorpay_signature: string;
 }
 
+interface CreateOrderResponse {
+  id?: string | number;
+  order_id?: string | number;
+  order_number?: string;
+  razorpay_order_id?: string;
+  key_id?: string;
+  razorpay_key_id?: string;
+  amount?: number | string;
+  currency?: string;
+}
+
+interface VerifyPaymentResponse {
+  verified?: boolean;
+}
+
 interface RazorpayInstance {
   open: () => void;
 }
@@ -99,7 +117,7 @@ export default function Checkout() {
   const navigate = useNavigate();
 
   const { items, totalPrice, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, fetchOrders } = useAuth();
 
   const [step, setStep] = useState<
     "address" | "payment" | "success"
@@ -148,8 +166,41 @@ export default function Checkout() {
   const [selectedAddressIndex, setSelectedAddressIndex] =
     useState<number | null>(null);
 
-  const apiUrl =
-    import.meta.env.VITE_API_URL || "";
+  const [deliveryCharge, setDeliveryCharge] = useState(0);
+  const [deliverySettingsLoaded, setDeliverySettingsLoaded] = useState(false);
+  const [deliverySettingsError, setDeliverySettingsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadDeliverySettings = async () => {
+      try {
+        const data = await apiJson<{ enabled?: boolean; charge?: number }>("/delivery-settings");
+        if (active) {
+          const enabled = data.enabled === true;
+          const charge = Number(data.charge || 0);
+          setDeliveryCharge(enabled && Number.isFinite(charge) ? Math.max(0, Math.round(charge * 100) / 100) : 0);
+          setDeliverySettingsError(false);
+        }
+      } catch (error) {
+        console.error("Delivery settings error:", error);
+        if (active) {
+          setDeliverySettingsError(true);
+        }
+      } finally {
+        if (active) {
+          setDeliverySettingsLoaded(true);
+        }
+      }
+    };
+
+    void loadDeliverySettings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const grandTotal = totalPrice + deliveryCharge;
   /*
    * Order success sound
    *
@@ -197,22 +248,8 @@ export default function Checkout() {
       }
 
       try {
-        const response = await fetch(
-          `${apiUrl}/addresses`,
-          { headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` } }
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to load addresses");
-        }
-
-        const data = await response.json();
-
-        setSavedAddresses(
-          Array.isArray(data)
-            ? data
-            : data.addresses || []
-        );
+        const data = await apiJson<unknown>("/addresses");
+        setSavedAddresses(Array.isArray(data) ? data as SavedAddress[] : []);
       } catch (error) {
         console.error(
           "Fetch saved addresses error:",
@@ -224,7 +261,7 @@ export default function Checkout() {
     };
 
     fetchSavedAddresses();
-  }, [user?.id, apiUrl]);
+  }, [user?.id]);
 
   /*
    * Login protection
@@ -262,78 +299,67 @@ export default function Checkout() {
   /*
    * Full address used by backend
    */
-  const fullAddress =
-    `${house}, ${street}` +
-    `${landmark ? `, ${landmark}` : ""}` +
-    `, ${city} - ${pincode}`;
+  const fullAddress = [
+    house.trim(),
+    street.trim(),
+    landmark.trim(),
+    `${city.trim()} - ${pincode.trim()}`,
+  ].filter(Boolean).join(", ");
 
   /*
    * Save address to MongoDB
    */
-  const saveAddressToMongoDB = async () => {
+  const saveAddressToMongoDB = async (): Promise<string | null> => {
     if (!user?.id) {
-      return;
+      return null;
     }
 
-    const alreadyExists = savedAddresses.some(
-      (address) =>
-        (address.house || "") === house &&
-        (address.street || "") === street &&
-        (address.city || "") === city &&
-        (address.pincode || "") === pincode
-    );
+    const normalizedHouse = house.trim();
+    const normalizedStreet = street.trim();
+    const normalizedCity = city.trim();
+    const normalizedPincode = pincode.trim();
+    const addressText = [normalizedHouse, normalizedStreet, landmark.trim()]
+      .filter(Boolean)
+      .join(", ");
 
-    if (alreadyExists) {
-      return;
+    const existing = savedAddresses.find((address) => {
+      const sameLocation =
+        (address.city || "").trim().toLowerCase() === normalizedCity.toLowerCase() &&
+        (address.pincode || "").trim() === normalizedPincode;
+      const sameParts =
+        (address.house || "").trim() === normalizedHouse &&
+        (address.street || "").trim() === normalizedStreet;
+      const sameWebsiteAddress =
+        (address.address || "").trim().toLowerCase() === addressText.toLowerCase();
+      return sameLocation && (sameParts || sameWebsiteAddress);
+    });
+
+    if (existing?._id) {
+      return existing._id;
     }
 
     try {
-      const response = await fetch(
-        `${apiUrl}/addresses/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            user_id: user.id,
-            name: user.name,
-            phone: user.phone,
-            house,
-            street,
-            city,
-            state: "Telangana",
-            pincode,
-            landmark,
-            lat: deliveryLat,
-            lng: deliveryLng,
-            is_default:
-              savedAddresses.length === 0,
-          }),
-        }
-      );
+      const saved = await apiJson<SavedAddress>("/addresses", {
+        method: "POST",
+        body: JSON.stringify({
+          label: "Home",
+          name: user.name,
+          phone: user.phone,
+          address: addressText,
+          city: normalizedCity,
+          state: "Telangana",
+          pincode: normalizedPincode,
+        }),
+      });
 
-      if (!response.ok) {
-        console.error(
-          "Failed to save address:",
-          await response.text()
-        );
-        return;
+      if (saved?._id) {
+        setSavedAddresses((previous) => [saved, ...previous]);
+        return String(saved._id);
       }
-
-      const data = await response.json();
-
-      if (data.address) {
-        setSavedAddresses((previous) => [
-          data.address,
-          ...previous,
-        ]);
-      }
+      return null;
     } catch (error) {
-      console.error(
-        "Save address error:",
-        error
-      );
+      console.error("Save address error:", error);
+      return null;
     }
   };
 
@@ -393,40 +419,29 @@ export default function Checkout() {
    * address endpoint, so this only removes it from
    * the current checkout screen.
    */
-  const deleteSavedAddress = (
-    indexToDelete: number
-  ) => {
-    const updatedAddresses =
-      savedAddresses.filter(
-        (_, index) =>
-          index !== indexToDelete
-      );
+  const deleteSavedAddress = async (indexToDelete: number) => {
+    const address = savedAddresses[indexToDelete];
+    if (address?._id) {
+      try {
+        await apiJson(`/addresses/${address._id}`, { method: "DELETE" });
+      } catch (error) {
+        alert(error instanceof Error ? error.message : "Unable to delete saved address.");
+        return;
+      }
+    }
 
-    setSavedAddresses(
-      updatedAddresses
-    );
-
-    if (
-      selectedAddressIndex ===
-      indexToDelete
-    ) {
+    setSavedAddresses((previous) => previous.filter((_, index) => index !== indexToDelete));
+    if (selectedAddressIndex === indexToDelete) {
       setSelectedAddressIndex(null);
-
       setHouse("");
       setStreet("");
       setCity("");
       setPincode("");
       setLandmark("");
-
       setDeliveryLat(null);
       setDeliveryLng(null);
-    } else if (
-      selectedAddressIndex !== null &&
-      selectedAddressIndex > indexToDelete
-    ) {
-      setSelectedAddressIndex(
-        selectedAddressIndex - 1
-      );
+    } else if (selectedAddressIndex !== null && selectedAddressIndex > indexToDelete) {
+      setSelectedAddressIndex(selectedAddressIndex - 1);
     }
   };
 
@@ -438,10 +453,14 @@ export default function Checkout() {
       return;
     }
 
+    if (!deliverySettingsLoaded || deliverySettingsError) {
+      alert("Delivery charges could not be loaded. Please refresh checkout and try again.");
+      return;
+    }
+
     if (
-      !house ||
-      !street ||
-      !city ||
+      !(house.trim() || street.trim()) ||
+      !city.trim() ||
       pincode.length !== 6
     ) {
       alert(
@@ -455,81 +474,31 @@ export default function Checkout() {
     setPlacingOrder(true);
 
     try {
-      const token =
-        localStorage.getItem("token");
-
-      if (!token) {
-        alert(
-          "Your login session has expired. Please login again."
-        );
-
-        navigate("/login");
-        return;
-      }
-
       /*
-       * Create order in backend
+       * Save/resolve an address owned by the authenticated Website API session.
        */
-      const response = await fetch(
-        `${apiUrl}/orders`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-            Authorization:
-              `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            items: items.map((item) => ({
-              product_id:
-                item.product.id,
-              weight:
-                item.variant.weight,
-              price:
-                item.variant.price,
-              quantity:
-                item.quantity,
-            })),
-
-            shipping: {
-              name: user.name,
-              phone: user.phone,
-              address: fullAddress,
-              city,
-              pincode,
-            },
-
-            payment_method:
-              paymentMethod,
-
-            notes:
-              deliveryLat !== null &&
-              deliveryLng !== null
-                ? `Live location: ${deliveryLat}, ${deliveryLng}`
-                : "",
-          }),
-        }
-      );
-
-      const data =
-        await response.json();
-
-      if (!response.ok) {
-        console.error(
-          "Order API error:",
-          data
-        );
-
-        alert(
-          typeof data === "string"
-            ? data
-            : data.detail ||
-                "Order placement failed."
-        );
-
+      const addressId = await saveAddressToMongoDB();
+      if (!addressId) {
+        alert("Your delivery address could not be saved. Please try again.");
         return;
       }
+
+      const data = await apiJson<CreateOrderResponse>("/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          address_id: addressId,
+          items: items.map((item) => ({
+            product_id: item.product.id,
+            weight: item.variant.weight,
+            price: item.variant.price,
+            quantity: item.quantity,
+          })),
+          payment_method: paymentMethod,
+          notes: deliveryLat !== null && deliveryLng !== null
+            ? `Live location: ${deliveryLat}, ${deliveryLng}`
+            : "",
+        }),
+      });
 
       /*
        * Razorpay
@@ -569,10 +538,7 @@ export default function Checkout() {
               "",
 
             amount:
-              Number(
-                data.amount ??
-                  totalPrice * 100
-              ),
+              Number(data.amount),
 
             currency:
               data.currency ||
@@ -610,47 +576,20 @@ export default function Checkout() {
                 razorpayResponse
               ) => {
                 try {
-                  const verifyResponse =
-                    await fetch(
-                      `${apiUrl}/orders/verify-payment`,
-                      {
-                        method:
-                          "POST",
+                  const verifyData = await apiJson<VerifyPaymentResponse>(
+                    `/orders/${encodeURIComponent(String(data.id))}/verify-payment`,
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        razorpay_order_id: razorpayResponse.razorpay_order_id,
+                        razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+                        razorpay_signature: razorpayResponse.razorpay_signature,
+                      }),
+                    },
+                  );
 
-                        headers: {
-                          "Content-Type":
-                            "application/json",
-
-                          Authorization:
-                            `Bearer ${token}`,
-                        },
-
-                        body:
-                          JSON.stringify(
-                            {
-                              order_id:
-                                data.id,
-
-                              razorpay_order_id:
-                                razorpayResponse.razorpay_order_id,
-
-                              razorpay_payment_id:
-                                razorpayResponse.razorpay_payment_id,
-
-                              razorpay_signature:
-                                razorpayResponse.razorpay_signature,
-                            }
-                          ),
-                      }
-                    );
-
-                  const verifyData =
-                    await verifyResponse.json();
-
-                  if (
-                    !verifyResponse.ok ||
-                    !verifyData.verified
-                  ) {
+                  // apiJson throws for non-2xx responses; check the server result.
+                  if (!verifyData.verified) {
                     console.error(
                       "Payment verification failed:",
                       verifyData
@@ -663,16 +602,16 @@ export default function Checkout() {
                     return;
                   }
 
-                  await saveAddressToMongoDB();
-
                   clearCart();
+                  await fetchOrders();
 
                   setOrderResult({
-                    id:
+                    id: String(
                       data.order_number ||
                       data.order_id ||
                       data.id ||
-                      "ORDER",
+                      "ORDER"
+                    ),
 
                     customerName:
                       user.name,
@@ -687,7 +626,7 @@ export default function Checkout() {
                       paymentMethod,
 
                     totalAmount:
-                      totalPrice,
+                      Number(data.amount) / 100,
 
                     items:
                       items.map(
@@ -773,16 +712,16 @@ export default function Checkout() {
        * Backend has already created the real order.
        * Do NOT create another local order here.
        */
-      await saveAddressToMongoDB();
-
       clearCart();
+      await fetchOrders();
 
       setOrderResult({
-                    id:
+                    id: String(
                       data.order_number ||
                       data.order_id ||
                       data.id ||
-                      "ORDER",
+                      "ORDER"
+                    ),
 
                     customerName:
                       user.name,
@@ -797,7 +736,7 @@ export default function Checkout() {
                       paymentMethod,
 
                     totalAmount:
-                      totalPrice,
+                      Number(data.amount) / 100,
 
                     items:
                       items.map(
@@ -1495,13 +1434,26 @@ export default function Checkout() {
                   ))}
                 </div>
 
-                <div className="mt-4 border-t border-[#e4e9e3] pt-4">
-                  <div className="flex items-center justify-between">
+                {deliverySettingsError && (
+                  <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">
+                    Delivery charges could not be loaded. Refresh checkout before placing the order.
+                  </p>
+                )}
+                <div className="mt-4 space-y-2 border-t border-[#e4e9e3] pt-4">
+                  <div className="flex items-center justify-between text-xs text-[#718078]">
+                    <span>Items subtotal</span>
+                    <span>₹{totalPrice}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#718078]">
+                    <span>Delivery charge</span>
+                    <span>{deliverySettingsLoaded ? (deliveryCharge > 0 ? `₹${deliveryCharge}` : "Free") : "Loading..."}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
                     <span className="font-display text-lg font-bold text-[#293a30]">
                       Total
                     </span>
                     <span className="text-xl font-bold text-[#235c3a]">
-                      ₹{totalPrice}
+                      ₹{grandTotal}
                     </span>
                   </div>
                 </div>
@@ -1516,7 +1468,7 @@ export default function Checkout() {
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={handlePlaceOrder}
-                disabled={placingOrder}
+                disabled={placingOrder || !deliverySettingsLoaded || deliverySettingsError}
                 className="mt-5 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] px-5 font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-55"
               >
                 {placingOrder ? (
@@ -1524,12 +1476,12 @@ export default function Checkout() {
                 ) : paymentMethod === "cod" ? (
                   <>
                     <Truck className="h-4 w-4" />
-                    Place Order • ₹{totalPrice}
+                    Place Order • ₹{grandTotal}
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4" />
-                    Pay Securely • ₹{totalPrice}
+                    Pay Securely • ₹{grandTotal}
                   </>
                 )}
               </motion.button>

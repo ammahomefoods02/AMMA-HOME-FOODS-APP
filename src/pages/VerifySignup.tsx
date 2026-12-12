@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -10,13 +10,26 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { apiJson } from "@/lib/api";
+
+interface SignupVerifyResponse {
+  user?: Record<string, unknown>;
+  csrf_token?: string;
+}
 
 export default function VerifySignup() {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
 
-  const email = location.state?.email || "";
+  const signupDetails = location.state || {};
+  const email = signupDetails.email || "";
+
+  useEffect(() => {
+    if (!signupDetails.name || !signupDetails.phone || !signupDetails.password || !email) {
+      navigate("/signup", { replace: true });
+    }
+  }, [email, navigate, signupDetails.name, signupDetails.phone, signupDetails.password]);
 
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
@@ -73,66 +86,47 @@ export default function VerifySignup() {
     try {
       setLoading(true);
 
-      const verifyRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/verify-signup-otp`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            otp,
-          }),
-        }
-      );
-
-      const verifyData = await verifyRes.json();
-
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.detail || "OTP verification failed");
+      if (!signupDetails.name || !signupDetails.phone || !signupDetails.password || !email) {
+        throw new Error("Signup details expired. Please start registration again.");
       }
 
-      const signupPassword = localStorage.getItem("signup-password");
+      const verifyData = await apiJson<SignupVerifyResponse>("/auth/signup/verify-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          name: signupDetails.name,
+          email,
+          phone: signupDetails.phone,
+          password: signupDetails.password,
+          otp,
+        }),
+      });
 
-      if (!signupPassword) {
-        toast({
-          title: "Verified successfully. Please login.",
-        });
-
-        navigate("/login");
-        return;
+      if (!verifyData.user || !verifyData.csrf_token) {
+        throw new Error("Account verification did not create a secure session.");
       }
 
-      const loginRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            password: signupPassword,
-          }),
-        }
-      );
+      const verifiedUser = verifyData.user;
+      const normalizedUser = {
+        id: String(verifiedUser.id || verifiedUser._id || ""),
+        name: String(verifiedUser.full_name || verifiedUser.name || ""),
+        email: String(verifiedUser.email || email),
+        phone: String(verifiedUser.phone || ""),
+        isAdmin: verifiedUser.is_admin === true || verifiedUser.role === "admin",
+      };
 
-      const loginData = await loginRes.json();
-
-      if (!loginRes.ok) {
-        throw new Error(loginData.detail || "Auto login failed");
+      if (!normalizedUser.id || normalizedUser.isAdmin) {
+        throw new Error("This account must use the Website Admin login.");
       }
 
-      localStorage.setItem("amma-user", JSON.stringify(loginData.user));
-      localStorage.setItem("token", loginData.access_token);
-      localStorage.removeItem("signup-password");
+      localStorage.setItem("amma-user", JSON.stringify(normalizedUser));
+      localStorage.setItem("user", JSON.stringify(normalizedUser));
+      localStorage.removeItem("token");
 
       toast({
         title: "Account verified successfully",
       });
 
-      navigate("/home");
+      window.location.replace("/home");
     } catch (err) {
       toast({
         title:

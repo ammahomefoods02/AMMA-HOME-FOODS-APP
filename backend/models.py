@@ -45,21 +45,24 @@ class Product(BaseModel):
     is_active: bool = True
 
 class CartItem(BaseModel):
-    product_id: str
-    weight: str
-    price: int
-    quantity: int = 1
+    product_id: str = Field(min_length=1, max_length=128)
+    weight: str = Field(min_length=1, max_length=32)
+    price: int = Field(ge=0)
+    quantity: int = Field(default=1, ge=1, le=100)
 
 class ShippingDetails(BaseModel):
     name: str
     phone: str
     address: str
     city: str
+    state: str = "Telangana"
     pincode: str = Field(pattern=r"^\d{6}$")
 
 class OrderCreate(BaseModel):
     items: List[CartItem]
-    shipping: ShippingDetails
+    # Checkout must reference an address saved under the authenticated account.
+    address_id: str = Field(min_length=1, max_length=128)
+    shipping: Optional[dict] = None
     payment_method: Literal["cod", "razorpay"] = "cod"
     notes: Optional[str] = None
 
