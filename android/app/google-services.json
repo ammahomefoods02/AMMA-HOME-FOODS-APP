@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "139942763269",
+    "project_id": "amma-home-foods-firebase",
+    "storage_bucket": "amma-home-foods-firebase.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:139942763269:android:3b209a7996c4b52281756c",
+        "android_client_info": {
+          "package_name": "com.ammahomepickles.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAg5tBjGizW6c_uEHCjbMVbfLwPR_-3S9o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
