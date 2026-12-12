@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -202,40 +202,64 @@ export default function Checkout() {
 
   const grandTotal = totalPrice + deliveryCharge;
   /*
-   * Order success sound
-   *
-   * Plays the same order-success.mp3 used by the website
-   * when COD succeeds or Razorpay payment is verified.
+   * Unlock Web Audio during the Place Order tap. Android WebView may block
+   * audio that is first created after an asynchronous network/payment flow.
    */
-  useEffect(() => {
-    if (step !== "success") {
-      return;
-    }
+  const successAudioContextRef = useRef<AudioContext | null>(null);
 
-    const audio = new Audio("/sounds/order-success.mp3");
+  const primeSuccessAudio = () => {
+    try {
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) return;
 
-    audio.volume = 1;
-    audio.preload = "auto";
-
-    const playSuccessSound = async () => {
-      try {
-        audio.currentTime = 0;
-        await audio.play();
-      } catch (error) {
-        console.warn(
-          "Unable to play order success sound:",
-          error
-        );
+      if (!successAudioContextRef.current) {
+        successAudioContextRef.current = new AudioContextConstructor();
       }
+
+      if (successAudioContextRef.current.state === "suspended") {
+        void successAudioContextRef.current.resume().catch((error) => {
+          console.warn("Unable to unlock order confirmation sound:", error);
+        });
+      }
+    } catch (error) {
+      console.warn("Order confirmation audio is unavailable:", error);
+    }
+  };
+
+  const playSuccessSound = () => {
+    const context = successAudioContextRef.current;
+    if (!context) return;
+
+    const playChime = () => {
+      const notes = [659.25, 783.99, 987.77];
+      const startAt = context.currentTime + 0.03;
+
+      notes.forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const noteStart = startAt + index * 0.16;
+
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency, noteStart);
+        gain.gain.setValueAtTime(0.0001, noteStart);
+        gain.gain.exponentialRampToValueAtTime(0.16, noteStart + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.28);
+
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + 0.3);
+      });
     };
 
-    void playSuccessSound();
-
-    return () => {
-      audio.pause();
-      audio.currentTime = 0;
-    };
-  }, [step]);
+    if (context.state === "running") {
+      playChime();
+    } else {
+      void context.resume().then(playChime).catch((error) => {
+        console.warn("Unable to play order confirmation sound:", error);
+      });
+    }
+  };
 
   /*
    * Load saved addresses
@@ -446,6 +470,43 @@ export default function Checkout() {
   };
 
   /*
+   * Commit the confirmed order to the UI before clearing the cart or
+   * refreshing order history. This prevents the empty-cart guard from
+   * navigating away during either COD or verified Razorpay checkout.
+   */
+  const completeOrderSuccess = (data: CreateOrderResponse) => {
+    setOrderResult({
+      id: String(
+        data.order_number ||
+        data.order_id ||
+        data.id ||
+        "ORDER"
+      ),
+      customerName: user.name,
+      phone: user.phone || "",
+      address: fullAddress,
+      paymentMethod,
+      totalAmount: Number(data.amount) / 100,
+      items: items.map((item) => ({
+        name: item.product.name,
+        weight: item.variant.weight,
+        price: item.variant.price,
+        quantity: item.quantity,
+      })),
+    });
+
+    setStep("success");
+    window.scrollTo(0, 0);
+
+    // These are follow-up tasks; neither may delay the success screen.
+    clearCart();
+    void fetchOrders().catch((error) => {
+      console.error("Refresh order history after checkout:", error);
+    });
+    playSuccessSound();
+  };
+
+  /*
    * Place order
    */
   const handlePlaceOrder = async () => {
@@ -472,6 +533,8 @@ export default function Checkout() {
     }
 
     setPlacingOrder(true);
+    // Must run synchronously from the user's tap to unlock Android WebView audio.
+    primeSuccessAudio();
 
     try {
       /*
@@ -602,55 +665,7 @@ export default function Checkout() {
                     return;
                   }
 
-                  clearCart();
-                  await fetchOrders();
-
-                  setOrderResult({
-                    id: String(
-                      data.order_number ||
-                      data.order_id ||
-                      data.id ||
-                      "ORDER"
-                    ),
-
-                    customerName:
-                      user.name,
-
-                    phone:
-                      user.phone || "",
-
-                    address:
-                      fullAddress,
-
-                    paymentMethod:
-                      paymentMethod,
-
-                    totalAmount:
-                      Number(data.amount) / 100,
-
-                    items:
-                      items.map(
-                        (item) => ({
-                          name:
-                            item.product.name,
-                          weight:
-                            item.variant.weight,
-                          price:
-                            item.variant.price,
-                          quantity:
-                            item.quantity,
-                        })
-                      ),
-                  });
-
-                  setStep(
-                    "success"
-                  );
-
-                  window.scrollTo(
-                    0,
-                    0
-                  );
+                  completeOrderSuccess(data);
                 } catch (error) {
                   console.error(
                     "Payment verification error:",
@@ -712,53 +727,7 @@ export default function Checkout() {
        * Backend has already created the real order.
        * Do NOT create another local order here.
        */
-      clearCart();
-      await fetchOrders();
-
-      setOrderResult({
-                    id: String(
-                      data.order_number ||
-                      data.order_id ||
-                      data.id ||
-                      "ORDER"
-                    ),
-
-                    customerName:
-                      user.name,
-
-                    phone:
-                      user.phone || "",
-
-                    address:
-                      fullAddress,
-
-                    paymentMethod:
-                      paymentMethod,
-
-                    totalAmount:
-                      Number(data.amount) / 100,
-
-                    items:
-                      items.map(
-                        (item) => ({
-                          name:
-                            item.product.name,
-                          weight:
-                            item.variant.weight,
-                          price:
-                            item.variant.price,
-                          quantity:
-                            item.quantity,
-                        })
-                      ),
-                  });
-
-      setStep("success");
-
-      window.scrollTo(
-        0,
-        0
-      );
+      completeOrderSuccess(data);
     } catch (error) {
       console.error(
         "Order placement error:",
