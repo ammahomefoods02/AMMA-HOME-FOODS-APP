@@ -105,8 +105,12 @@ interface ApiOrder {
   notes?: string;
 }
 
-interface GoogleLoginData {
-  credential: string;
+interface AuthApiResponse {
+  user?: Record<string, unknown>;
+  csrf_token?: string;
+  setup_required?: boolean;
+  requires_2fa?: boolean;
+  phone?: string;
 }
 
 interface AuthContextType {
@@ -541,7 +545,7 @@ export const AuthProvider: React.FC<{
     email: string,
     password: string
   ): Promise<boolean> => {
-    const data = await apiJson<any>("/auth/login", {
+    const data = await apiJson<AuthApiResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
@@ -565,7 +569,7 @@ export const AuthProvider: React.FC<{
   }, [fetchOrders, saveUser]);
 
   const googleLogin = useCallback(async (credential: string) => {
-    const data = await apiJson<any>("/auth/google", {
+    const data = await apiJson<AuthApiResponse>("/auth/google", {
       method: "POST",
       body: JSON.stringify({ credential }),
     });
@@ -588,7 +592,7 @@ export const AuthProvider: React.FC<{
   }, [fetchOrders, saveUser]);
 
   const updatePhone = useCallback(async (phone: string) => {
-    const data = await apiJson<any>("/auth/phone", {
+    const data = await apiJson<AuthApiResponse>("/auth/phone", {
       method: "PUT",
       body: JSON.stringify({ phone }),
     });
