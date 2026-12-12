@@ -4,8 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Truck, ChevronRight, MapPinned, Mail, ShieldCheck, LogOut, LayoutDashboard,
   Boxes, Users, RefreshCw, ArrowRight, TrendingUp, ShoppingBag, IndianRupee, UsersRound,
-  Clock3, CheckCircle2, Package, CircleAlert, CreditCard, Activity, Database, UserPlus,
-  KeyRound, MessagesSquare, Monitor, ChevronDown, Sparkles, X
+  Clock3, CheckCircle2, Package, CircleAlert, CreditCard, Activity, Database,
+  MessagesSquare, ChevronDown, Sparkles, X
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { API, apiFetch, apiJson } from "@/lib/api";
