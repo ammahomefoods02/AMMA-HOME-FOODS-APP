@@ -6,6 +6,7 @@ on:
       - main
   push:
     branches:
+      - main
       - release/live-app-integration
   workflow_dispatch:
 
@@ -104,3 +105,24 @@ jobs:
             sed -n '1,16p' "$headers"
             exit 1
           fi
+
+      - name: Verify production App frontend after main deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          headers="$(mktemp)"
+          trap 'rm -f "$body" "$headers"' EXIT
+          status="$(curl --silent --show-error --max-time 25 --dump-header "$headers" --output "$body" --write-out '%{http_code}' https://app.ammahomepickles.in/ || true)"
+          if [[ "$status" != "200" ]]; then
+            echo "App custom domain returned HTTP $status."
+            sed -n '1,16p' "$headers"
+            exit 1
+          fi
+          python - "$body" <<'PY'
+          import sys
+          html = open(sys.argv[1], encoding="utf-8").read().lower()
+          if "<html" not in html or 'id="root"' not in html:
+              raise SystemExit("App custom domain did not return the built React application.")
+          print("Production App domain is serving the React application.")
+          PY
