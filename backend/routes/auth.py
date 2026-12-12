@@ -2,8 +2,10 @@ from datetime import datetime, timedelta, timezone
 import random
 import uuid
 import secrets
+import re
 from pydantic import BaseModel, EmailStr, Field
-from fastapi import APIRouter, HTTPException, Request, Header
+from bson import ObjectId
+from fastapi import APIRouter, HTTPException, Request, Header, Depends
 from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
 from google.oauth2 import id_token
@@ -12,6 +14,7 @@ from models import UserSignup, UserLogin
 from utils.jwt_handler import create_access_token, decode_access_token
 from config import settings
 from limiter import limiter
+from middleware.auth_middleware import get_current_user
 from utils.email_service import send_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -39,6 +42,9 @@ class SendSignupOtpRequest(BaseModel):
 class VerifySignupOtpRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^\d{6}$")
+
+class UpdatePhoneRequest(BaseModel):
+    phone: str = Field(pattern=r"^[6-9]\d{9}$")
 
 
 def _user_response(user: dict) -> dict:
@@ -78,6 +84,36 @@ def _token_for(user: dict) -> str:
         "role": data["role"],
         "jti": uuid.uuid4().hex,
     })
+
+
+@router.put("/phone")
+async def update_customer_phone(
+    body: UpdatePhoneRequest,
+    user: dict = Depends(get_current_user),
+):
+    account_id = str(user.get("sub") or "").strip()
+    if not account_id:
+        raise HTTPException(401, "Invalid account identity")
+    result = await db.users.update_one(
+        {"_id": ObjectId(account_id)},
+        {"$set": {"phone": body.phone}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(404, "Customer account not found")
+    return {"phone": body.phone}
+
+
+@router.get("/me")
+async def current_customer_profile(user: dict = Depends(get_current_user)):
+    """Return the authenticated customer's current MongoDB profile."""
+    account_id = str(user.get("sub") or "").strip()
+    if not account_id:
+        raise HTTPException(401, "Invalid account identity")
+    account = await db.users.find_one({"_id": ObjectId(account_id)})
+    if not account:
+        raise HTTPException(404, "Customer account not found")
+    _require_customer(account)
+    return _user_response(account)
 
 
 @router.post("/logout")
@@ -140,7 +176,9 @@ async def signup(request: Request, body: UserSignup):
 @limiter.limit("5/minute")
 async def login(request: Request, body: UserLogin):
     email = body.email.lower()
-    user = await db.users.find_one({"email": email})
+    user = await db.users.find_one({"email": email}) or await db.users.find_one(
+        {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}
+    )
     stored_hash = (user or {}).get("password_hash") or (user or {}).get("password")
     if not user or not stored_hash:
         raise HTTPException(401, "Invalid credentials")
@@ -198,7 +236,9 @@ async def google_login(request: Request, body: dict):
     email = str(info.get("email", "")).strip().lower()
     if not email:
         raise HTTPException(400, "Google account email missing")
-    user = await db.users.find_one({"email": email})
+    user = await db.users.find_one({"email": email}) or await db.users.find_one(
+        {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}
+    )
     if user:
         _require_customer(user)
         updates = {"google": True, "is_verified": True, "email_verified": True}

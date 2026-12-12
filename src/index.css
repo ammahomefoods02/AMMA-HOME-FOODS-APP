@@ -62,7 +62,12 @@
   }
 
   html {
+    min-height: 100%;
     background: hsl(var(--background));
+  }
+
+  #root {
+    min-height: 100dvh;
   }
 
   body {
@@ -70,7 +75,11 @@
     font-family: 'DM Sans', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overscroll-behavior: none;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }

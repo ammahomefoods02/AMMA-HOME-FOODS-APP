@@ -1,4 +1,4 @@
-import { apiJson, clearCsrfToken, setCsrfToken } from "@/lib/api";
+import { apiJson, clearAccessToken, setAccessToken } from "@/lib/api";
 
 import React, {
   createContext,
@@ -107,7 +107,7 @@ interface ApiOrder {
 
 interface AuthApiResponse {
   user?: Record<string, unknown>;
-  csrf_token?: string;
+  access_token?: string;
   setup_required?: boolean;
   requires_2fa?: boolean;
   phone?: string;
@@ -410,8 +410,6 @@ export const AuthProvider: React.FC<{
     setUser(normalized);
     localStorage.setItem("amma-user", JSON.stringify(normalized));
     localStorage.setItem("user", JSON.stringify(normalized));
-    // Old app JWTs are deliberately not used by the shared Website API.
-    localStorage.removeItem("token");
     return normalized;
   }, []);
 
@@ -434,73 +432,38 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const refreshSession = useCallback(async (): Promise<User | null> => {
-    // The Website API's admin endpoint is the authoritative server-side role check.
-    // Do not trust a role flag from localStorage or expose the raw /auth/me document.
+    // Verify the saved bearer token against MongoDB. Do not infer identity from
+    // cached profile data or from the presence of an order.
     try {
-      await apiJson("/admin/stats");
-      const cached = (() => {
-        try {
-          const raw = localStorage.getItem("amma-user") || localStorage.getItem("user");
-          return raw ? normalizeUser(JSON.parse(raw)) : null;
-        } catch {
-          return null;
-        }
-      })();
-      const adminUser: User = cached?.isAdmin
-        ? cached
-        : { id: "verified-admin-session", name: "Administrator", email: "", phone: "", isAdmin: true };
-      setUser(adminUser);
-      localStorage.setItem("amma-user", JSON.stringify(adminUser));
-      localStorage.setItem("user", JSON.stringify(adminUser));
-      localStorage.removeItem("token");
-      setOrders([]);
-      return adminUser;
-    } catch {
-      // A customer session is checked through the authenticated, owner-scoped orders endpoint.
-    }
-
-    try {
-      const data = await apiJson<unknown>("/orders/mine");
-      if (!Array.isArray(data)) throw new Error("Invalid orders response");
-      const normalizedOrders = data.map((item) => normalizeOrder(item as ApiOrder));
-      setOrders(normalizedOrders);
-      localStorage.setItem("amma-orders", JSON.stringify(normalizedOrders));
-
-      let cached: User | null = null;
-      try {
-        const raw = localStorage.getItem("amma-user") || localStorage.getItem("user");
-        cached = raw ? normalizeUser(JSON.parse(raw)) : null;
-      } catch {
-        cached = null;
+      const profileResponse = await apiJson<
+        Record<string, unknown> | { user?: Record<string, unknown> }
+      >("/auth/me");
+      // Production website API wraps the sanitized MongoDB profile in { user }.
+      // Accept both response shapes for compatibility with earlier deployments.
+      const profile =
+        profileResponse &&
+        typeof profileResponse === "object" &&
+        "user" in profileResponse &&
+        profileResponse.user &&
+        typeof profileResponse.user === "object"
+          ? profileResponse.user
+          : profileResponse as Record<string, unknown>;
+      const currentUser = saveUser(profile);
+      if (currentUser.isAdmin) {
+        throw new Error("Administrator accounts must use Website Admin 2FA.");
       }
-
-      // Never let a cached admin flag survive a failed server-side admin check.
-      const firstOrder = data[0] as Record<string, unknown> | undefined;
-      const customerUser: User = cached && !cached.isAdmin
-        ? cached
-        : {
-            id: String(firstOrder?.user_id || "verified-customer-session"),
-            name: String(firstOrder?.customer_name || "Customer"),
-            email: String(firstOrder?.email || ""),
-            phone: String(firstOrder?.phone || ""),
-            isAdmin: false,
-          };
-      setUser(customerUser);
-      localStorage.setItem("amma-user", JSON.stringify(customerUser));
-      localStorage.setItem("user", JSON.stringify(customerUser));
-      localStorage.removeItem("token");
-      return customerUser;
+      await fetchOrders();
+      return currentUser;
     } catch {
+      clearAccessToken();
       setUser(null);
       setOrders([]);
       localStorage.removeItem("amma-user");
       localStorage.removeItem("user");
-      localStorage.removeItem("token");
       localStorage.removeItem("amma-orders");
-      clearCsrfToken();
       return null;
     }
-  }, []);
+  }, [fetchOrders, saveUser]);
 
   useEffect(() => {
     let active = true;
@@ -555,11 +518,11 @@ export const AuthProvider: React.FC<{
         "This is an administrator account. Sign in through the existing Website Admin login and complete its 2FA verification, then return to the app."
       );
     }
-    if (!data?.user || !data?.csrf_token) {
-      throw new Error("The server did not create a valid secure session.");
+    if (!data?.user || !data?.access_token) {
+      throw new Error("The server did not return a valid login token and account profile.");
     }
 
-    setCsrfToken(data.csrf_token);
+    setAccessToken(data.access_token);
     const currentUser = saveUser(data.user);
     if (currentUser.isAdmin) {
       throw new Error("Administrator access requires Website Admin 2FA.");
@@ -579,11 +542,11 @@ export const AuthProvider: React.FC<{
         "This is an administrator account. Complete sign-in through the existing Website Admin 2FA flow, then return to the app."
       );
     }
-    if (!data?.user || !data?.csrf_token) {
-      throw new Error("The server did not create a valid secure session.");
+    if (!data?.user || !data?.access_token) {
+      throw new Error("The server did not return a valid login token and account profile.");
     }
 
-    setCsrfToken(data.csrf_token);
+    setAccessToken(data.access_token);
     const currentUser = saveUser(data.user);
     if (currentUser.isAdmin) {
       throw new Error("Administrator access requires Website Admin 2FA.");
@@ -614,10 +577,9 @@ export const AuthProvider: React.FC<{
     } finally {
       localStorage.removeItem("amma-user");
       localStorage.removeItem("user");
-      localStorage.removeItem("token");
+      clearAccessToken();
       localStorage.removeItem("amma-orders");
       localStorage.removeItem("signup-password");
-      clearCsrfToken();
       setUser(null);
       setOrders([]);
     }
