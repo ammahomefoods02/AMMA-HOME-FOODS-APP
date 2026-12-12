@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "./CampaignSuite.css";
-import { apiJson } from "@/lib/api";
+import { Smartphone, apiJson } from "@/lib/api";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -1263,6 +1263,7 @@ function ChannelManager({ campaigns }: { campaigns: any[] }) {
             ["email", FileText, "Email", "Marketing opt-ins · transactional provider"],
             ["instagram", ImageIcon, "Instagram", "Professional account integration"],
             ["push", Zap, "Web Push", "Browser notification subscribers"],
+            ["android_push", Smartphone, "Android Push", "Opted-in Android app devices"],
           ].map(([channel, Icon, name, text]: any) => (
             <button key={channel} className="mk-channel-card" onClick={() => send(channel)}>
               <div className={`mk-channel-icon ${channel}`}><Icon size={19} /></div>
