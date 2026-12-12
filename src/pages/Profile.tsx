@@ -40,6 +40,7 @@ export default function Profile() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     setAndroidPushEnabled(Boolean(localStorage.getItem("android_fcm_token")));
+    setMarketingPushOptIn(localStorage.getItem("android_fcm_marketing_opt_in") === "true");
     let active = true;
     let registrationListener: { remove: () => Promise<void> } | undefined;
     let errorListener: { remove: () => Promise<void> } | undefined;
@@ -57,6 +58,7 @@ export default function Profile() {
           body: JSON.stringify({ token: value, ...preferences }),
         });
         localStorage.setItem("android_fcm_token", value);
+        localStorage.setItem("android_fcm_marketing_opt_in", String(preferences.marketing_opt_in));
         localStorage.removeItem("android_push_pending_preferences");
         if (active) {
           setAndroidPushEnabled(true);
@@ -119,6 +121,7 @@ export default function Profile() {
       }
       await PushNotifications.unregister();
       localStorage.removeItem("android_fcm_token");
+      localStorage.removeItem("android_fcm_marketing_opt_in");
       localStorage.removeItem("android_push_pending_preferences");
       setAndroidPushEnabled(false);
       setPushState("Android notifications have been turned off.");
@@ -140,6 +143,7 @@ export default function Profile() {
           marketing_opt_in: checked,
         }),
       });
+      localStorage.setItem("android_fcm_marketing_opt_in", String(checked));
       setPushState("Notification preferences updated.");
     } catch (error) {
       setPushState(error instanceof Error ? error.message : "Unable to update notification preferences.");
