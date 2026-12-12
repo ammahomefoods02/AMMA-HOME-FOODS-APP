@@ -20,6 +20,12 @@ export default function VerifySignup() {
   const signupDetails = location.state || {};
   const email = signupDetails.email || "";
 
+  useEffect(() => {
+    if (!signupDetails.name || !signupDetails.phone || !signupDetails.password || !email) {
+      navigate("/signup", { replace: true });
+    }
+  }, [email, navigate, signupDetails.name, signupDetails.phone, signupDetails.password]);
+
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [seconds, setSeconds] = useState(600);
