@@ -1,4 +1,4 @@
-﻿import logo from "@/assets/logo.jpg";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
@@ -23,11 +23,13 @@ export default function SplashScreen({
 
   return (
     <div
+      aria-hidden={phase === "fade"}
       className={`fixed inset-0 z-[100] overflow-hidden transition-opacity duration-700 ${
-        phase === "fade" ? "opacity-0" : "opacity-100"
+        phase === "fade"
+          ? "pointer-events-none opacity-0"
+          : "pointer-events-auto opacity-100"
       }`}
     >
-      {/* Cinematic food background */}
       <img
         src={splashBg}
         alt=""
@@ -36,26 +38,18 @@ export default function SplashScreen({
 
       <div className="absolute inset-0 bg-gradient-to-b from-[#102d20]/80 via-[#173f2d]/72 to-[#0d251a]/95" />
 
-      {/* Ambient premium lights */}
       <motion.div
-        animate={{
-          scale: [1, 1.18, 1],
-          opacity: [0.22, 0.42, 0.22],
-        }}
+        animate={{ scale: [1, 1.18, 1], opacity: [0.22, 0.42, 0.22] }}
         transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
         className="absolute -right-20 -top-16 h-72 w-72 rounded-full bg-[#e3c36f]/30 blur-3xl"
       />
 
       <motion.div
-        animate={{
-          scale: [1.15, 1, 1.15],
-          opacity: [0.14, 0.3, 0.14],
-        }}
+        animate={{ scale: [1.15, 1, 1.15], opacity: [0.14, 0.3, 0.14] }}
         transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
         className="absolute -bottom-24 -left-20 h-80 w-80 rounded-full bg-[#7caf82]/25 blur-3xl"
       />
 
-      {/* Fine glow ring */}
       <motion.div
         initial={{ scale: 0.55, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
@@ -70,7 +64,6 @@ export default function SplashScreen({
       />
 
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-7 text-center">
-        {/* Brand mark */}
         <motion.div
           initial={{ opacity: 0, scale: 0.5, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -78,13 +71,7 @@ export default function SplashScreen({
           className="relative"
         >
           <motion.div
-            animate={{
-              boxShadow: [
-                "0 0 0 rgba(227,195,111,0.0)",
-                "0 0 45px rgba(227,195,111,0.30)",
-                "0 0 0 rgba(227,195,111,0.0)",
-              ],
-            }}
+            animate={{ boxShadow: ["0 0 0 rgba(227,195,111,0.0)", "0 0 45px rgba(227,195,111,0.30)", "0 0 0 rgba(227,195,111,0.0)"] }}
             transition={{ duration: 2.4, repeat: Infinity }}
             className="rounded-[2rem]"
           >
@@ -96,7 +83,6 @@ export default function SplashScreen({
               height={112}
             />
           </motion.div>
-
           <motion.div
             animate={{ scale: [0.85, 1.15, 0.85], rotate: [0, 10, 0] }}
             transition={{ duration: 2, repeat: Infinity }}
@@ -106,7 +92,6 @@ export default function SplashScreen({
           </motion.div>
         </motion.div>
 
-        {/* Brand text */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -116,17 +101,14 @@ export default function SplashScreen({
           <p className="text-[10px] font-semibold uppercase tracking-[0.36em] text-[#e1c26f]">
             Pure • Fresh • Homemade
           </p>
-
           <h1 className="mt-3 font-display text-[34px] font-bold tracking-[0.04em] text-white">
             AMMA HOME FOODS
           </h1>
-
           <p className="mx-auto mt-2 max-w-xs text-xs leading-5 text-white/60">
             Authentic Telangana flavours, crafted with care and delivered with love.
           </p>
         </motion.div>
 
-        {/* Premium loading indicator */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -141,7 +123,6 @@ export default function SplashScreen({
               className="h-full rounded-full bg-gradient-to-r from-[#8bb08f] via-[#e1c26f] to-[#f1d687]"
             />
           </div>
-
           <div className="mt-3 flex items-center justify-center gap-2">
             <motion.span
               animate={{ opacity: [0.35, 1, 0.35] }}
@@ -154,7 +135,6 @@ export default function SplashScreen({
         </motion.div>
       </div>
 
-      {/* Bottom brand line */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -168,6 +148,3 @@ export default function SplashScreen({
     </div>
   );
 }
-
-
-

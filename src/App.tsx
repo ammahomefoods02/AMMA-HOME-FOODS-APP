@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
@@ -94,10 +94,11 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     },
     trackTouch: true,
     trackMouse: false,
+    preventScrollOnSwipe: false,
   });
 
   return (
-    <div {...handlers} className="min-h-screen">
+    <div {...handlers} className="min-h-[100dvh] w-full touch-pan-y">
       {children}
     </div>
   );
@@ -114,7 +115,7 @@ export default function App() {
           <TooltipProvider>
             <Toaster />
 
-            <div className="mx-auto w-full max-w-md min-h-[100dvh] bg-background relative overflow-x-clip shadow-2xl">
+            <div className="relative mx-auto min-h-[100dvh] w-full max-w-md overflow-x-clip bg-background shadow-2xl">
               {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
 
               <BrowserRouter>
@@ -140,33 +141,9 @@ export default function App() {
                     <Route path="/privacy" element={<PrivacyPolicy />} />
                     <Route path="/terms" element={<Terms />} />
                     <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
-                    <Route
-  path="/track"
-  element={
-    <ProtectedRoute>
-      <TrackOrder />
-    </ProtectedRoute>
-  }
-/>
-
-<Route
-  path="/admin"
-  element={
-    <ProtectedRoute>
-      <Admin />
-    </ProtectedRoute>
-  }
-/>
-
-<Route
-  path="/ops-admin-7k9x"
-  element={
-    <ProtectedRoute>
-      <Admin />
-    </ProtectedRoute>
-  }
-/>
-
+                    <Route path="/track" element={<ProtectedRoute><TrackOrder /></ProtectedRoute>} />
+                    <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
+                    <Route path="/ops-admin-7k9x" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
 
@@ -180,4 +157,3 @@ export default function App() {
     </QueryClientProvider>
   );
 }
-
