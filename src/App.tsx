@@ -114,7 +114,7 @@ export default function App() {
           <TooltipProvider>
             <Toaster />
 
-            <div className="max-w-md mx-auto min-h-screen bg-background relative overflow-hidden shadow-2xl">
+            <div className="mx-auto w-full max-w-md min-h-[100dvh] bg-background relative overflow-x-clip shadow-2xl">
               {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
 
               <BrowserRouter>
