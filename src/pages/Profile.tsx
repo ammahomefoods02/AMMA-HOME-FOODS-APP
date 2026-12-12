@@ -1,4 +1,5 @@
-﻿import { motion } from "framer-motion";
+﻿import { useState } from "react";
+import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronRight,
@@ -14,6 +15,7 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -22,7 +24,12 @@ export default function Profile() {
     user,
     logout,
     orders,
+    updatePhone,
   } = useAuth();
+  const { toast } = useToast();
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [savingPhone, setSavingPhone] = useState(false);
 
   if (!user) {
     return (
@@ -87,6 +94,27 @@ export default function Profile() {
    */
   // The role is populated only after the Website API verifies the session.
   const isAllowedAdmin = user.isAdmin;
+
+  const savePhone = async () => {
+    const normalized = phoneDraft.replace(/\\D/g, "");
+    if (!/^[6-9]\\d{9}$/.test(normalized)) {
+      toast({ title: "Enter a valid 10-digit Indian mobile number", variant: "destructive" });
+      return;
+    }
+    setSavingPhone(true);
+    try {
+      await updatePhone(normalized);
+      setEditingPhone(false);
+      toast({ title: "Mobile number updated successfully" });
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Unable to update mobile number",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingPhone(false);
+    }
+  };
 
   const menuItems = [
     {
@@ -203,6 +231,61 @@ export default function Profile() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="mx-4 mt-4 rounded-[1.5rem] border border-white bg-white/90 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold text-[#293a30]">Mobile number</p>
+            <p className="mt-1 text-[11px] text-[#7b857d]">
+              {user.phone ? `+91 ${user.phone}` : "Add a mobile number to place orders"}
+            </p>
+          </div>
+          {!editingPhone && (
+            <button
+              type="button"
+              onClick={() => {
+                setPhoneDraft(user.phone || "");
+                setEditingPhone(true);
+              }}
+              className="rounded-xl border border-[#dfe5de] px-3 py-2 text-xs font-semibold text-[#39764d]"
+            >
+              {user.phone ? "Update" : "Add number"}
+            </button>
+          )}
+        </div>
+        {editingPhone && (
+          <div className="mt-3">
+            <input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              maxLength={10}
+              value={phoneDraft}
+              onChange={(event) => setPhoneDraft(event.target.value.replace(/\\D/g, "").slice(0, 10))}
+              placeholder="10-digit mobile number"
+              className="min-h-[48px] w-full rounded-xl border border-[#dfe5de] bg-[#fbfcf9] px-3 text-sm outline-none focus:border-[#78a183]"
+            />
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingPhone(false)}
+                disabled={savingPhone}
+                className="min-h-[42px] flex-1 rounded-xl border border-[#dfe5de] text-xs font-semibold text-[#536159]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void savePhone()}
+                disabled={savingPhone}
+                className="min-h-[42px] flex-1 rounded-xl bg-[#1f5b3a] text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {savingPhone ? "Saving..." : "Save number"}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <main className="px-4 pt-5">
