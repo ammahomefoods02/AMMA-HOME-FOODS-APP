@@ -26,18 +26,16 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install locked dependencies
-        run: npm ci
+      - name: Install dependencies with committed security overrides
+        run: npm install --no-audit --no-fund --no-progress
 
       - name: Upgrade packages with confirmed security fixes
         run: |
           npm install --no-fund --no-progress --no-audit --save-exact react-router-dom@7.18.7 zod@4.6.7
           npm install --no-fund --no-progress --no-audit --save-dev --save-exact vitest@5.1.2 @tailwindcss/typography@0.5.4 typescript-eslint@latest
 
-      - name: Apply npm's compatible security fixes
-        run: |
-          npm audit fix --no-fund --no-progress || true
-          npm install --package-lock-only --ignore-scripts --no-fund --no-progress
+      - name: Resolve patched transitive dependency tree
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --no-progress
 
       - name: Reinstall and verify the updated lockfile
         run: npm ci
