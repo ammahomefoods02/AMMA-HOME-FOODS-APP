@@ -429,15 +429,62 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const refreshSession = useCallback(async (): Promise<User | null> => {
+    // The Website API's admin endpoint is the authoritative server-side role check.
+    // Do not trust a role flag from localStorage or expose the raw /auth/me document.
     try {
-      const data = await apiJson<{ user: Record<string, unknown> }>("/auth/me");
-      const currentUser = saveUser(data.user);
-      if (currentUser.isAdmin) {
-        setOrders([]);
-      } else {
-        await fetchOrders();
+      await apiJson("/admin/stats");
+      const cached = (() => {
+        try {
+          const raw = localStorage.getItem("amma-user") || localStorage.getItem("user");
+          return raw ? normalizeUser(JSON.parse(raw)) : null;
+        } catch {
+          return null;
+        }
+      })();
+      const adminUser: User = cached?.isAdmin
+        ? cached
+        : { id: "verified-admin-session", name: "Administrator", email: "", phone: "", isAdmin: true };
+      setUser(adminUser);
+      localStorage.setItem("amma-user", JSON.stringify(adminUser));
+      localStorage.setItem("user", JSON.stringify(adminUser));
+      localStorage.removeItem("token");
+      setOrders([]);
+      return adminUser;
+    } catch {
+      // A customer session is checked through the authenticated, owner-scoped orders endpoint.
+    }
+
+    try {
+      const data = await apiJson<unknown>("/orders/mine");
+      if (!Array.isArray(data)) throw new Error("Invalid orders response");
+      const normalizedOrders = data.map((item) => normalizeOrder(item as ApiOrder));
+      setOrders(normalizedOrders);
+      localStorage.setItem("amma-orders", JSON.stringify(normalizedOrders));
+
+      let cached: User | null = null;
+      try {
+        const raw = localStorage.getItem("amma-user") || localStorage.getItem("user");
+        cached = raw ? normalizeUser(JSON.parse(raw)) : null;
+      } catch {
+        cached = null;
       }
-      return currentUser;
+
+      // Never let a cached admin flag survive a failed server-side admin check.
+      const firstOrder = data[0] as Record<string, unknown> | undefined;
+      const customerUser: User = cached && !cached.isAdmin
+        ? cached
+        : {
+            id: String(firstOrder?.user_id || "verified-customer-session"),
+            name: String(firstOrder?.customer_name || "Customer"),
+            email: String(firstOrder?.email || ""),
+            phone: String(firstOrder?.phone || ""),
+            isAdmin: false,
+          };
+      setUser(customerUser);
+      localStorage.setItem("amma-user", JSON.stringify(customerUser));
+      localStorage.setItem("user", JSON.stringify(customerUser));
+      localStorage.removeItem("token");
+      return customerUser;
     } catch {
       setUser(null);
       setOrders([]);
@@ -448,7 +495,7 @@ export const AuthProvider: React.FC<{
       clearCsrfToken();
       return null;
     }
-  }, [fetchOrders, saveUser]);
+  }, []);
 
   useEffect(() => {
     let active = true;
