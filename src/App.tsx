@@ -14,7 +14,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CartProvider } from "@/context/CartContext";
-import { AuthProvider } from "@/context/AuthContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 
 import FloatingCartBar from "@/components/FloatingCartBar";
 import SplashScreen from "./pages/SplashScreen";
@@ -41,12 +41,18 @@ import Terms from "./pages/Terms";
 
 const queryClient = new QueryClient();
 
-function isLoggedIn() {
-  return Boolean(localStorage.getItem("amma-user"));
-}
-
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return isLoggedIn() ? <>{children}</> : <Navigate to="/" replace />;
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Loading your secure session...
+      </div>
+    );
+  }
+
+  return user ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
@@ -114,14 +120,7 @@ export default function App() {
               <BrowserRouter>
                 <AppSwipeWrapper>
                   <Routes>
-                    <Route
-  path="/"
-  element={
-    localStorage.getItem("amma-user")
-      ? <Navigate to="/home" replace />
-      : <Login />
-  }
-/>
+                    <Route path="/" element={<Login />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/signup" element={<Signup />} />
                     <Route path="/verify-signup" element={<VerifySignup />} />
