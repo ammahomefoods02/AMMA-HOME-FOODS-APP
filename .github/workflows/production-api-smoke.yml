@@ -25,28 +25,40 @@ jobs:
           body="$(mktemp)"
           headers="$(mktemp)"
           trap 'rm -f "$body" "$headers"' EXIT
-          result="$(curl --silent --show-error --max-time 25 --dump-header "$headers" --output "$body" --write-out '%{http_code}|%{content_type}|%{size_download}' "$API_BASE/health")"
-          IFS='|' read -r status content_type size <<< "$result"
-          echo "Health endpoint HTTP status: $status"
-          echo "Health endpoint content type: $content_type"
-          echo "Health endpoint response bytes: $size"
-          if [[ "$status" != "200" || "$content_type" != application/json* ]]; then
-            echo "Unexpected production health response headers:"
-            sed -n '1,12p' "$headers"
-            echo "Response preview (first 300 bytes):"
+          healthy=0
+          for attempt in $(seq 1 12); do
+            result="$(curl --silent --show-error --max-time 15 --dump-header "$headers" --output "$body" --write-out '%{http_code}|%{content_type}' "$API_BASE/health" || true)"
+            IFS='|' read -r status content_type <<< "$result"
+            if [[ "$status" == "200" && "$content_type" == application/json* ]]; then
+              if python - "$body" <<'PY'
+          import json
+          import sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as stream:
+                  data = json.load(stream)
+          except Exception:
+              raise SystemExit(1)
+          if data.get("ok") is not True or data.get("service") != "Amma Home Foods API":
+              raise SystemExit(1)
+          PY
+              then
+                healthy=1
+                echo "Production API health endpoint and database ping passed."
+                break
+              fi
+            fi
+            echo "API is not ready yet (attempt $attempt/12); retrying in 5 seconds."
+            sleep 5
+          done
+          if [[ "$healthy" != "1" ]]; then
+            echo "Production API did not return a valid health JSON response."
+            echo "Last HTTP status: ${status:-unavailable}"
+            echo "Last content type: ${content_type:-unavailable}"
+            echo "Last response preview (first 300 bytes):"
             head -c 300 "$body" || true
             echo
             exit 1
           fi
-          python - "$body" <<'PY'
-          import json
-          import sys
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              data = json.load(stream)
-          if data.get("ok") is not True or data.get("service") != "Amma Home Foods API":
-              raise SystemExit("Production API health response is not valid.")
-          print("Production API health endpoint and database ping passed.")
-          PY
 
       - name: Verify credentialed CORS preflight for the App origin
         if: always()
@@ -57,8 +69,10 @@ jobs:
           set -euo pipefail
           headers="$(mktemp)"
           trap 'rm -f "$headers"' EXIT
-          status="$(curl --silent --show-error --max-time 25 --dump-header "$headers" --output /dev/null --write-out '%{http_code}' --request OPTIONS "$API_BASE/health" --header "Origin: $APP_ORIGIN" --header 'Access-Control-Request-Method: GET' --header 'Access-Control-Request-Headers: content-type,x-csrf-token')"
-          python - "$headers" "$status" "$APP_ORIGIN" <<'PY'
+          cors_ok=0
+          for attempt in $(seq 1 12); do
+            status="$(curl --silent --show-error --max-time 15 --dump-header "$headers" --output /dev/null --write-out '%{http_code}' --request OPTIONS "$API_BASE/health" --header "Origin: $APP_ORIGIN" --header 'Access-Control-Request-Method: GET' --header 'Access-Control-Request-Headers: content-type,x-csrf-token' || true)"
+            if python - "$headers" "$status" "$APP_ORIGIN" <<'PY'
           import sys
           path, status, origin = sys.argv[1:]
           headers = {}
@@ -68,13 +82,25 @@ jobs:
                       key, value = line.split(":", 1)
                       headers[key.strip().lower()] = value.strip()
           if status not in {"200", "204"}:
-              raise SystemExit(f"CORS preflight returned HTTP {status}.")
+              raise SystemExit(1)
           if headers.get("access-control-allow-origin") != origin:
-              raise SystemExit("App origin is not explicitly allowed by production CORS.")
+              raise SystemExit(1)
           if headers.get("access-control-allow-credentials", "").lower() != "true":
-              raise SystemExit("Credentialed CORS is not enabled for the App origin.")
+              raise SystemExit(1)
           allowed = {item.strip().lower() for item in headers.get("access-control-allow-headers", "").split(",")}
           if "x-csrf-token" not in allowed or "content-type" not in allowed:
-              raise SystemExit("Required CSRF/content-type headers are not allowed by CORS.")
-          print("App origin, credentialed CORS and CSRF headers passed.")
+              raise SystemExit(1)
           PY
+            then
+              cors_ok=1
+              echo "App origin, credentialed CORS and CSRF headers passed."
+              break
+            fi
+            echo "App CORS preflight is not ready yet (attempt $attempt/12); retrying in 5 seconds."
+            sleep 5
+          done
+          if [[ "$cors_ok" != "1" ]]; then
+            echo "Production CORS preflight did not allow the App origin with credentials and CSRF headers."
+            sed -n '1,16p' "$headers"
+            exit 1
+          fi
