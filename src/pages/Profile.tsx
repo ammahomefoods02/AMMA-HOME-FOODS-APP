@@ -85,11 +85,8 @@ export default function Profile() {
    * Only this account sees the Admin Panel button.
    * Backend authorization must still protect all admin APIs.
    */
-  const isAllowedAdmin =
-  String(user.email || "")
-    .trim()
-    .toLowerCase() ===
-  "ammahomefoods02@gmail.com";
+  // The role is populated only after the Website API verifies the session.
+  const isAllowedAdmin = user.isAdmin;
 
   const menuItems = [
     {
