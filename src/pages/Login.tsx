@@ -23,7 +23,7 @@ const GOOGLE_CLIENT_ID =
 export default function Login() {
   const navigate = useNavigate();
 
-  const { login, googleLogin, user, loading: authLoading } = useAuth();
+  const { login, googleLogin, refreshSession, user, loading: authLoading } = useAuth();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -31,6 +31,7 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  const [checkingAdminSession, setCheckingAdminSession] = useState(false);
 
   const completeGoogleLogin = async (idToken: string) => {
     try {
@@ -109,6 +110,25 @@ if (hasGoogleCallback) {
 
     initializeGoogle();
   }, []);
+
+  const verifyWebsiteAdminSession = async () => {
+    setCheckingAdminSession(true);
+    try {
+      const verified = await refreshSession();
+      if (verified?.isAdmin) {
+        toast({ title: "Website Admin session verified" });
+        navigate("/admin", { replace: true });
+      } else {
+        toast({
+          title: "Admin session not found",
+          description: "Complete the Website Admin 2FA login first, then verify again.",
+          variant: "destructive",
+        });
+      }
+    } finally {
+      setCheckingAdminSession(false);
+    }
+  };
 
   const handleLogin = async (
     e: React.FormEvent
@@ -405,6 +425,14 @@ if (hasGoogleCallback) {
                   className="mt-2 text-xs font-bold text-[#39764d] underline underline-offset-2"
                 >
                   Open Website Admin Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void verifyWebsiteAdminSession()}
+                  disabled={checkingAdminSession}
+                  className="mt-3 block w-full text-xs font-semibold text-[#39764d] disabled:opacity-60"
+                >
+                  {checkingAdminSession ? "Checking session..." : "I completed 2FA — verify session"}
                 </button>
               </div>
 
