@@ -40,8 +40,8 @@ const WHATSAPP_NUMBER = "919010420155";
 const whatsappUrl = (message: string) =>
   `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
-async function req(path: string, opts: any = {}) {
-  return apiJson(path, opts);
+async function req<T = any>(path: string, opts: any = {}): Promise<T> {
+  return apiJson<T>(path, opts);
 }
 
 const formatDate = (value: any) =>
