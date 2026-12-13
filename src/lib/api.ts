@@ -13,6 +13,15 @@ export const API = configuredApi.endsWith("/api")
 
 const TOKEN_KEY = "token";
 
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export function setAccessToken(value: string) {
   if (typeof localStorage !== "undefined") {
     localStorage.setItem(TOKEN_KEY, value);
