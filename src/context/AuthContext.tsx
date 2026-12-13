@@ -1,4 +1,4 @@
-import { apiJson, clearAccessToken, setAccessToken } from "@/lib/api";
+import { ApiError, apiJson, clearAccessToken, setAccessToken } from "@/lib/api";
 import { Capacitor } from "@capacitor/core";
 
 import React, {
@@ -469,16 +469,39 @@ export const AuthProvider: React.FC<{
       }
       await fetchOrders();
       return currentUser;
-    } catch {
+    } catch (error) {
       // A login/logout started while this request was pending; its state wins.
       if (requestVersion !== authRequestVersion.current) return null;
-      clearAccessToken();
-      setUser(null);
-      setOrders([]);
-      setOrdersError(null);
-      localStorage.removeItem("amma-user");
-      localStorage.removeItem("user");
-      localStorage.removeItem("amma-orders");
+
+      // Only a server-confirmed invalid/expired session should sign the
+      // customer out. Network failures, offline launches and API 5xx errors
+      // must never destroy a valid locally-held session token.
+      const status = error instanceof ApiError ? error.status : null;
+      if (status === 401 || status === 403) {
+        clearAccessToken();
+        setUser(null);
+        setOrders([]);
+        setOrdersError(null);
+        localStorage.removeItem("amma-user");
+        localStorage.removeItem("user");
+        localStorage.removeItem("amma-orders");
+        return null;
+      }
+
+      // Keep the cached profile visible during temporary connectivity/API
+      // failures. The bearer token remains available for the next retry.
+      try {
+        const cached = localStorage.getItem("amma-user") || localStorage.getItem("user");
+        if (cached) {
+          const cachedUser = normalizeUser(JSON.parse(cached) as Record<string, unknown>);
+          if (cachedUser.id && cachedUser.email && !cachedUser.isAdmin) {
+            setUser(cachedUser);
+            return cachedUser;
+          }
+        }
+      } catch {
+        // Ignore malformed cached profile; never treat it as authenticated.
+      }
       return null;
     }
   }, [fetchOrders, saveUser]);
