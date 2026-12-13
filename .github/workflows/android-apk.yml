@@ -21,6 +21,7 @@ jobs:
   build-apk:
     name: Build Android Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -37,6 +38,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Configure Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -62,7 +66,7 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon --stacktrace --console=plain assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
