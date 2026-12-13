@@ -30,7 +30,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleReady, setGoogleReady] = useState(false);
+  const [googleInitState, setGoogleInitState] = useState<"loading" | "ready" | "error">("loading");
+  const [googleInitError, setGoogleInitError] = useState<string | null>(null);
   const [checkingAdminSession, setCheckingAdminSession] = useState(false);
 
   const completeGoogleLogin = async (idToken: string) => {
@@ -60,11 +61,8 @@ export default function Login() {
   useEffect(() => {
     const initializeGoogle = async () => {
       try {
-        if (!GOOGLE_CLIENT_ID) {
-          console.error(
-            "VITE_GOOGLE_CLIENT_ID is missing"
-          );
-          return;
+        if (!GOOGLE_CLIENT_ID.trim()) {
+          throw new Error("Google Sign-In is not configured. Please contact support or use email login.");
         }
 
         if (Capacitor.getPlatform() === "web") {
@@ -73,7 +71,7 @@ export default function Login() {
             redirectUrl: `${window.location.origin}/login`,
           });
 
-          setGoogleReady(true);
+          setGoogleInitState("ready");
 
           const hasGoogleCallback =
   window.location.hash.includes("state=") ||
@@ -104,7 +102,8 @@ if (hasGoogleCallback) {
           error
         );
 
-        setGoogleReady(false);
+        setGoogleInitState("error");
+        setGoogleInitError(error instanceof Error ? error.message : "Google Sign-In could not initialize.");
       }
     };
 
@@ -181,13 +180,12 @@ if (hasGoogleCallback) {
   };
 
   const handleGoogleLogin = async () => {
-    if (!googleReady) {
+    if (googleInitState !== "ready") {
       toast({
-        title: "Please wait",
-        description:
-          "Google Sign-In is still initializing.",
+        title: googleInitState === "loading" ? "Please wait" : "Google Sign-In unavailable",
+        description: googleInitError || "Google Sign-In is still initializing. Please try again shortly.",
+        variant: googleInitState === "error" ? "destructive" : "default",
       });
-
       return;
     }
 
@@ -392,14 +390,14 @@ if (hasGoogleCallback) {
               <button
                 type="button"
                 onClick={handleGoogleLogin}
-                disabled={
-                  loading || !googleReady
-                }
+                disabled={loading || googleInitState === "loading"}
                 className="flex min-h-[52px] w-full items-center justify-center rounded-2xl border border-[#dfe5de] bg-white text-sm font-semibold text-[#39483f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {!googleReady
-                  ? "Loading Google..."
-                  : "Continue with Google"}
+                {googleInitState === "loading"
+                  ? "Preparing Google..."
+                  : googleInitState === "error"
+                    ? "Google Sign-In Unavailable"
+                    : "Continue with Google"}
               </button>
 
               <p className="text-center text-xs text-[#7e8881]">
