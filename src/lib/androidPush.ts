@@ -34,6 +34,8 @@ export async function startAndroidPushRegistration(): Promise<() => void> {
   let active = true;
   const registrationListener = await PushNotifications.addListener("registration", async ({ value }) => {
     if (!active || !value) return;
+    if (localStorage.getItem(ANDROID_ORDER_PUSH_OPT_IN_KEY) !== "true") return;
+    localStorage.setItem(ANDROID_PUSH_TOKEN_KEY, value);
     try {
       await apiJson("/push/android/register", {
         method: "POST",
@@ -43,7 +45,15 @@ export async function startAndroidPushRegistration(): Promise<() => void> {
           marketing_opt_in: false,
         }),
       });
-      if (active) localStorage.setItem(ANDROID_PUSH_TOKEN_KEY, value);
+      // If the customer disabled notifications while registration was in flight,
+      // remove the just-registered token rather than leaving a stale subscription.
+      if (!active || localStorage.getItem(ANDROID_ORDER_PUSH_OPT_IN_KEY) !== "true") {
+        await apiJson("/push/android/unregister", {
+          method: "POST",
+          body: JSON.stringify({ token: value }),
+        });
+        localStorage.removeItem(ANDROID_PUSH_TOKEN_KEY);
+      }
     } catch (error) {
       console.error("Could not register this Android device for order updates:", error);
     }
