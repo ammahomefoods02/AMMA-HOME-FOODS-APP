@@ -265,26 +265,51 @@ export default function Checkout() {
    * Load saved addresses
    */
   useEffect(() => {
+    let active = true;
+
     const fetchSavedAddresses = async () => {
       if (!user?.id) {
         setSavedAddresses([]);
+        setSelectedAddressIndex(null);
         return;
       }
 
       try {
         const data = await apiJson<unknown>("/addresses");
-        setSavedAddresses(Array.isArray(data) ? data as SavedAddress[] : []);
-      } catch (error) {
-        console.error(
-          "Fetch saved addresses error:",
-          error
-        );
+        if (!active) return;
 
-        setSavedAddresses([]);
+        const addresses = Array.isArray(data) ? data as SavedAddress[] : [];
+        setSavedAddresses(addresses);
+
+        // Select the saved default address, or the newest address if no
+        // default exists. Legacy website addresses store their full text in
+        // "address", while newer app entries may also have house/street.
+        if (addresses.length > 0) {
+          const defaultIndex = addresses.findIndex((address) => address.is_default);
+          const index = defaultIndex >= 0 ? defaultIndex : 0;
+          const address = addresses[index];
+          setSelectedAddressIndex(index);
+          setHouse(address.house || address.address || "");
+          setStreet(address.street || "");
+          setCity(address.city || "");
+          setPincode(address.pincode || "");
+          setLandmark(address.landmark || "");
+          setDeliveryLat(address.lat ?? null);
+          setDeliveryLng(address.lng ?? null);
+        } else {
+          setSelectedAddressIndex(null);
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Fetch saved addresses error:", error);
+        }
       }
     };
 
-    fetchSavedAddresses();
+    void fetchSavedAddresses();
+    return () => {
+      active = false;
+    };
   }, [user?.id]);
 
   /*
@@ -370,14 +395,20 @@ export default function Checkout() {
           name: user.name,
           phone: user.phone,
           address: addressText,
+          house: normalizedHouse,
+          street: normalizedStreet,
           city: normalizedCity,
           state: "Telangana",
           pincode: normalizedPincode,
+          landmark: landmark.trim(),
+          lat: deliveryLat,
+          lng: deliveryLng,
         }),
       });
 
       if (saved?._id) {
         setSavedAddresses((previous) => [saved, ...previous]);
+        setSelectedAddressIndex(0);
         return String(saved._id);
       }
       return null;
@@ -436,12 +467,7 @@ export default function Checkout() {
   };
 
   /*
-   * Remove saved address
-   *
-   * Note:
-   * Your current backend code does not show a DELETE
-   * address endpoint, so this only removes it from
-   * the current checkout screen.
+   * Remove a saved address from the authenticated account.
    */
   const deleteSavedAddress = async (indexToDelete: number) => {
     const address = savedAddresses[indexToDelete];
@@ -1078,7 +1104,7 @@ export default function Checkout() {
                             type="button"
                             onClick={() => {
                               setSelectedAddressIndex(index);
-                              setHouse(address.house || "");
+                              setHouse(address.house || address.address || "");
                               setStreet(address.street || "");
                               setCity(address.city || "");
                               setPincode(address.pincode || "");
@@ -1115,8 +1141,8 @@ export default function Checkout() {
                                 </div>
 
                                 <p className="mt-1 text-[11px] leading-5 text-[#758078]">
-                                  {address.house || ""}
-                                  {address.house && address.street ? ", " : ""}
+                                  {address.house || address.address || ""}
+                                  {(address.house || address.address) && address.street ? ", " : ""}
                                   {address.street || ""}
                                   {address.city ? `, ${address.city}` : ""}
                                   {address.pincode ? ` - ${address.pincode}` : ""}

@@ -93,7 +93,7 @@ function getImageUrl(image?: string): string | null {
 
 export default function Orders() {
   const navigate = useNavigate();
-  const { orders, user, fetchOrders } = useAuth();
+  const { orders, user, fetchOrders, ordersLoading, ordersError } = useAuth();
 
   useEffect(() => {
     if (!user) {
@@ -139,7 +139,28 @@ export default function Orders() {
         </div>
       </header>
 
-      {orders.length === 0 ? (
+      {ordersLoading && orders.length === 0 ? (
+        <main className="flex min-h-[55vh] items-center justify-center px-6 text-center">
+          <div>
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#dce7dc] border-t-[#39764d]" />
+            <p className="mt-4 text-sm font-medium text-[#657268]">Loading your order history…</p>
+          </div>
+        </main>
+      ) : ordersError && orders.length === 0 ? (
+        <main className="flex min-h-[55vh] items-center justify-center px-6 text-center">
+          <div className="max-w-sm">
+            <h2 className="font-display text-2xl font-bold text-[#293a30]">Unable to load orders</h2>
+            <p className="mt-2 text-sm leading-6 text-[#7b857d]">{ordersError}</p>
+            <button
+              type="button"
+              onClick={() => void fetchOrders()}
+              className="mt-5 min-h-[48px] rounded-2xl bg-[#1f5b3a] px-6 font-semibold text-white"
+            >
+              Try Again
+            </button>
+          </div>
+        </main>
+      ) : orders.length === 0 ? (
         <div className="relative flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
           <motion.div
             initial={{ opacity: 0, scale: 0.86, y: 12 }}
