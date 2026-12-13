@@ -9,6 +9,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { useSwipeable } from "react-swipeable";
+import { motion } from "framer-motion";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
@@ -60,6 +61,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    // Each screen starts at its own top instead of inheriting the prior page's scroll.
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useEffect(() => {
     let listener: { remove: () => void } | undefined;
@@ -116,7 +122,15 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   return (
     <div {...handlers} className="min-h-[100dvh] w-full touch-pan-y">
-      {children}
+      <motion.div
+        key={location.pathname}
+        initial={{ opacity: 0, y: 7 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="min-h-[100dvh] w-full"
+      >
+        {children}
+      </motion.div>
     </div>
   );
 }
