@@ -118,6 +118,8 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   orders: Order[];
+  ordersLoading: boolean;
+  ordersError: string | null;
 
   login: (
     email: string,
@@ -401,6 +403,8 @@ export const AuthProvider: React.FC<{
 }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   // Prevent a slow startup /auth/me response from clearing a newer login token.
   const authRequestVersion = useRef(0);
@@ -417,6 +421,8 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const fetchOrders = useCallback(async () => {
+    setOrdersLoading(true);
+    setOrdersError(null);
     try {
       const data = await apiJson<unknown>("/orders/mine");
       if (!Array.isArray(data)) {
@@ -429,7 +435,11 @@ export const AuthProvider: React.FC<{
       // A temporary network/API failure is not proof that the account has
       // no orders. Keep the last successful result instead of showing a
       // misleading empty history.
+      const message = error instanceof Error ? error.message : "Unable to load your order history.";
+      setOrdersError(message);
       console.error("Fetch orders error:", error);
+    } finally {
+      setOrdersLoading(false);
     }
   }, []);
 
@@ -464,6 +474,7 @@ export const AuthProvider: React.FC<{
       clearAccessToken();
       setUser(null);
       setOrders([]);
+      setOrdersError(null);
       localStorage.removeItem("amma-user");
       localStorage.removeItem("user");
       localStorage.removeItem("amma-orders");
@@ -591,6 +602,7 @@ export const AuthProvider: React.FC<{
     localStorage.removeItem("signup-password");
     setUser(null);
     setOrders([]);
+    setOrdersError(null);
 
     try {
       await revokeRequest;
@@ -616,6 +628,8 @@ export const AuthProvider: React.FC<{
         user,
         loading,
         orders,
+        ordersLoading,
+        ordersError,
         login,
         signup,
         googleLogin,
