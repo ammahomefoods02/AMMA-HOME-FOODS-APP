@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -401,6 +402,8 @@ export const AuthProvider: React.FC<{
   const [user, setUser] = useState<User | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  // Prevent a slow startup /auth/me response from clearing a newer login token.
+  const authRequestVersion = useRef(0);
 
   const saveUser = useCallback((rawUser: Record<string, unknown>) => {
     const normalized = normalizeUser(rawUser);
@@ -434,10 +437,12 @@ export const AuthProvider: React.FC<{
   const refreshSession = useCallback(async (): Promise<User | null> => {
     // Verify the saved bearer token against MongoDB. Do not infer identity from
     // cached profile data or from the presence of an order.
+    const requestVersion = authRequestVersion.current;
     try {
       const profileResponse = await apiJson<
         Record<string, unknown> | { user?: Record<string, unknown> }
       >("/auth/me");
+      if (requestVersion !== authRequestVersion.current) return null;
       // Production website API wraps the sanitized MongoDB profile in { user }.
       // Accept both response shapes for compatibility with earlier deployments.
       const profile =
@@ -455,6 +460,8 @@ export const AuthProvider: React.FC<{
       await fetchOrders();
       return currentUser;
     } catch {
+      // A login/logout started while this request was pending; its state wins.
+      if (requestVersion !== authRequestVersion.current) return null;
       clearAccessToken();
       setUser(null);
       setOrders([]);
@@ -508,6 +515,7 @@ export const AuthProvider: React.FC<{
     email: string,
     password: string
   ): Promise<boolean> => {
+    authRequestVersion.current += 1;
     const data = await apiJson<AuthApiResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
@@ -532,6 +540,7 @@ export const AuthProvider: React.FC<{
   }, [fetchOrders, saveUser]);
 
   const googleLogin = useCallback(async (credential: string) => {
+    authRequestVersion.current += 1;
     const data = await apiJson<AuthApiResponse>("/auth/google", {
       method: "POST",
       body: JSON.stringify({ credential }),
@@ -570,6 +579,7 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const logout = useCallback(async () => {
+    authRequestVersion.current += 1;
     // Start server-side revocation while the bearer token is still available.
     const revokeRequest = apiJson("/auth/logout", { method: "POST" });
 
