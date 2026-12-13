@@ -80,7 +80,8 @@ export async function apiJson<T = unknown>(
     const errorData = isRecord(data) ? data : {};
     const detail = errorData.detail;
     const message = errorData.message;
-    throw new Error(
+    throw new ApiError(
+      response.status,
       (typeof detail === "string" && detail) ||
         (typeof message === "string" && message) ||
         `Request failed (${response.status})`,
