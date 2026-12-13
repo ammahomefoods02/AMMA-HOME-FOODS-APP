@@ -60,7 +60,7 @@
     height: auto;
     overflow-x: clip;
     overflow-y: auto;
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
     scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
     overscroll-behavior-y: contain;
     background: hsl(var(--background));
