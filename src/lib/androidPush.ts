@@ -72,14 +72,16 @@ export async function startAndroidPushRegistration(): Promise<() => void> {
 /** Revoke the device registration before the customer session is closed. */
 export async function disableAndroidOrderPushNotifications(): Promise<void> {
   const token = localStorage.getItem(ANDROID_PUSH_TOKEN_KEY);
-  if (token) {
-    await apiJson("/push/android/unregister", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    });
+  try {
+    if (token) {
+      await apiJson("/push/android/unregister", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      });
+    }
+  } finally {
+    localStorage.removeItem(ANDROID_ORDER_PUSH_OPT_IN_KEY);
+    localStorage.removeItem(ANDROID_PUSH_TOKEN_KEY);
+    window.dispatchEvent(new Event(CONSENT_EVENT));
   }
-
-  localStorage.removeItem(ANDROID_ORDER_PUSH_OPT_IN_KEY);
-  localStorage.removeItem(ANDROID_PUSH_TOKEN_KEY);
-  window.dispatchEvent(new Event(CONSENT_EVENT));
 }
