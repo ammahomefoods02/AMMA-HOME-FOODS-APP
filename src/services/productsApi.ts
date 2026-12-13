@@ -76,7 +76,7 @@ function normalizeProduct(data: ApiProduct): Product {
 }
 
 export async function getProducts(): Promise<Product[]> {
-  const response = await fetch(`${API}/products`);
+  const response = await fetch(`${API}/products`, { cache: "no-store" });
   if (!response.ok) {
     throw new Error("Unable to load products");
   }
