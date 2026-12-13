@@ -184,15 +184,11 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   return (
     <div {...handlers} className="min-h-[100dvh] w-full touch-pan-y">
-      <motion.div
-        key={location.pathname}
-        initial={{ opacity: 0, y: 7 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
-        className="min-h-[100dvh] w-full"
-      >
+      {/* Do not transform the route wrapper: transformed ancestors break
+          position:fixed navigation in Android WebView and can trap scrolling. */}
+      <div key={location.pathname} className="min-h-[100dvh] w-full">
         {children}
-      </motion.div>
+      </div>
     </div>
   );
 }
