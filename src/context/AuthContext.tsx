@@ -420,17 +420,16 @@ export const AuthProvider: React.FC<{
     try {
       const data = await apiJson<unknown>("/orders/mine");
       if (!Array.isArray(data)) {
-        setOrders([]);
-        return;
+        throw new Error("The order-history API returned an unexpected response.");
       }
       const normalized = data.map((item) => normalizeOrder(item as ApiOrder));
       setOrders(normalized);
       localStorage.setItem("amma-orders", JSON.stringify(normalized));
     } catch (error) {
-      setOrders([]);
-      if (!(error instanceof Error && /401|login|required|session/i.test(error.message))) {
-        console.error("Fetch orders error:", error);
-      }
+      // A temporary network/API failure is not proof that the account has
+      // no orders. Keep the last successful result instead of showing a
+      // misleading empty history.
+      console.error("Fetch orders error:", error);
     }
   }, []);
 
