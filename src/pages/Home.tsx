@@ -17,6 +17,7 @@ import {
 
 import type { Product } from "@/data/products";
 import { getProducts } from "@/services/productsApi";
+import { apiJson } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
 import { getUserLocation } from "@/utils/location.tsx";
@@ -24,9 +25,12 @@ import { getUserLocation } from "@/utils/location.tsx";
 type SavedAddress = {
   text?: string;
   name?: string;
+  address?: string;
+  landmark?: string;
   house?: string;
   street?: string;
   city?: string;
+  is_default?: boolean;
   state?: string;
   pincode?: string;
 };
@@ -35,6 +39,8 @@ function addressLabel(address: SavedAddress) {
   if (address.text) return address.text;
 
   const parts = [
+    address.address,
+    address.landmark,
     address.house,
     address.street,
     address.city,
@@ -156,17 +162,30 @@ const categories = [
       }
     }
 
-    const storedAddresses = localStorage.getItem("saved_addresses");
+    // The server is the source of truth for saved delivery addresses.
+    // Local storage is only a display cache and must not hide newer server data.
+    void apiJson<unknown>("/addresses")
+      .then((data) => {
+        const serverAddresses = Array.isArray(data) ? data as SavedAddress[] : [];
+        setSavedAddresses(serverAddresses);
+        localStorage.setItem("saved_addresses", JSON.stringify(serverAddresses));
+        const preferred = serverAddresses.find((item) => item.is_default) || serverAddresses[0];
+        if (preferred) {
+          const text = addressLabel(preferred);
+          setLocationText(text);
+          localStorage.setItem("selected_address", JSON.stringify({ ...preferred, text }));
+          setShowLocationSheet(false);
+        }
+      })
+      .catch((error) => {
+        console.error("Unable to sync Home saved addresses:", error);
+        const storedAddresses = localStorage.getItem("saved_addresses");
+        if (storedAddresses) {
+          try { setSavedAddresses(JSON.parse(storedAddresses)); } catch { setSavedAddresses([]); }
+        }
+      });
 
-    if (storedAddresses) {
-      try {
-        setSavedAddresses(JSON.parse(storedAddresses));
-      } catch {
-        setSavedAddresses([]);
-      }
-    }
-
-    void detectLocation();
+    if (!savedAddress) setShowLocationSheet(true);
   }, []);
 
   const chooseSavedAddress = (address: SavedAddress) => {
