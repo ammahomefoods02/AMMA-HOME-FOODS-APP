@@ -1,4 +1,5 @@
 import { apiJson, clearAccessToken, setAccessToken } from "@/lib/api";
+import { Capacitor } from "@capacitor/core";
 
 import React, {
   createContext,
@@ -590,6 +591,23 @@ export const AuthProvider: React.FC<{
 
   const logout = useCallback(async () => {
     authRequestVersion.current += 1;
+
+    // Remove this device token before revoking the session so the previous
+    // account cannot receive order alerts after logout.
+    if (Capacitor.isNativePlatform()) {
+      const pushToken = localStorage.getItem("amma-android-push-token");
+      if (pushToken) {
+        try {
+          await apiJson("/push/android/unregister", {
+            method: "POST",
+            body: JSON.stringify({ token: pushToken }),
+          });
+        } catch (error) {
+          console.warn("Push token unregister failed:", error);
+        }
+      }
+    }
+
     // Start server-side revocation while the bearer token is still available.
     const revokeRequest = apiJson("/auth/logout", { method: "POST" });
 
@@ -600,6 +618,7 @@ export const AuthProvider: React.FC<{
     clearAccessToken();
     localStorage.removeItem("amma-orders");
     localStorage.removeItem("signup-password");
+    localStorage.removeItem("amma-android-push-token");
     setUser(null);
     setOrders([]);
     setOrdersError(null);
