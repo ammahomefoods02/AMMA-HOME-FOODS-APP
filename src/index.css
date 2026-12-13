@@ -60,6 +60,9 @@
     height: auto;
     overflow-x: clip;
     overflow-y: auto;
+    scroll-behavior: smooth;
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior-y: contain;
     background: hsl(var(--background));
     -webkit-overflow-scrolling: touch;
   }
@@ -67,9 +70,11 @@
   body {
     @apply bg-background text-foreground;
     margin: 0;
+    min-height: 100svh;
     min-height: 100dvh;
     height: auto;
     overflow: visible;
+    overscroll-behavior-y: contain;
     font-family: 'DM Sans', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
