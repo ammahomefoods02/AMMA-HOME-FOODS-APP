@@ -17,7 +17,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
-import { apiJson } from "@/lib/api";
+import { ApiError, apiJson } from "@/lib/api";
 
 type Address = {
   _id?: string;
@@ -50,22 +50,39 @@ const emptyAddress: Address = {
 
 export default function SavedAddresses() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshSession } = useAuth();
   const { toast } = useToast();
 
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(true);
+  const [addressesError, setAddressesError] = useState<string | null>(null);
   const [form, setForm] = useState<Address>(emptyAddress);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const loadAddresses = async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setAddressesLoading(false);
+      return;
+    }
 
+    setAddressesLoading(true);
+    setAddressesError(null);
     try {
       const data = await apiJson<unknown>("/addresses");
-      setAddresses(Array.isArray(data) ? data as Address[] : []);
+      if (!Array.isArray(data)) {
+        throw new Error("The saved-address API returned an unexpected response.");
+      }
+      setAddresses(data as Address[]);
     } catch (error) {
       console.error("Unable to load saved addresses:", error);
-      setAddresses([]);
+      setAddressesError(error instanceof Error ? error.message : "Unable to load saved addresses.");
+      // A cached profile must not be treated as an active session. Verify it
+      // with the backend when the protected address request is unauthorized.
+      if (error instanceof ApiError && error.status === 401) {
+        await refreshSession();
+      }
+    } finally {
+      setAddressesLoading(false);
     }
   };
 
@@ -162,7 +179,7 @@ export default function SavedAddresses() {
     });
 
     setEditingId(null);
-    loadAddresses();
+    await loadAddresses();
   };
 
   const editAddress = (address: Address) => {
@@ -188,7 +205,7 @@ export default function SavedAddresses() {
       title: "Address deleted",
     });
 
-    loadAddresses();
+    await loadAddresses();
   };
 
   const cancelEdit = () => {
@@ -423,7 +440,23 @@ export default function SavedAddresses() {
             </h2>
           </div>
 
-          {addresses.length === 0 ? (
+          {addressesLoading ? (
+            <div className="rounded-[1.6rem] border border-[#e2e8e0] bg-white/75 p-8 text-center text-sm text-[#68766d]">
+              Loading your saved addresses…
+            </div>
+          ) : addressesError ? (
+            <div className="rounded-[1.6rem] border border-[#e2e8e0] bg-white/75 p-6 text-center">
+              <p className="text-sm font-semibold text-[#31453a]">Could not load saved addresses</p>
+              <p className="mt-2 break-words text-xs text-[#7b857d]">{addressesError}</p>
+              <button
+                type="button"
+                onClick={() => void loadAddresses()}
+                className="mt-4 min-h-[44px] rounded-xl bg-[#1f5b3a] px-5 text-sm font-semibold text-white"
+              >
+                Try Again
+              </button>
+            </div>
+          ) : addresses.length === 0 ? (
             <div className="rounded-[1.6rem] border border-dashed border-[#d9e1d8] bg-white/65 p-8 text-center">
               <MapPin className="mx-auto h-8 w-8 text-[#8da196]" />
               <p className="mt-3 text-sm font-semibold text-[#31453a]">
