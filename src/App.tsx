@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
@@ -10,6 +10,12 @@ import {
 } from "react-router-dom";
 import { useSwipeable } from "react-swipeable";
 import { App as CapacitorApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
+import {
+  ANDROID_ORDER_PUSH_OPT_IN_KEY,
+  startAndroidPushRegistration,
+} from "@/lib/androidPush";
 
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -58,6 +64,60 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !user?.id) return;
+
+    let active = true;
+    let stopRegistration: (() => void) | undefined;
+
+    const startIfConsented = async () => {
+      stopRegistration?.();
+      stopRegistration = undefined;
+      if (localStorage.getItem(ANDROID_ORDER_PUSH_OPT_IN_KEY) !== "true") return;
+      try {
+        const stop = await startAndroidPushRegistration();
+        if (!active) {
+          stop();
+          return;
+        }
+        stopRegistration = stop;
+      } catch (error) {
+        console.error("Android push registration setup failed:", error);
+      }
+    };
+
+    const handleConsentChange = () => void startIfConsented();
+    window.addEventListener("ahf:android-order-push-consent", handleConsentChange);
+    void startIfConsented();
+
+    return () => {
+      active = false;
+      window.removeEventListener("ahf:android-order-push-consent", handleConsentChange);
+      stopRegistration?.();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    let listener: { remove: () => Promise<void> } | undefined;
+
+    void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+      const type = String(notification.data?.type || "");
+      if (type === "order_status") navigate("/orders");
+      else if (type === "marketing_campaign") navigate("/home");
+    }).then((registeredListener) => {
+      if (active) listener = registeredListener;
+      else void registeredListener.remove();
+    });
+
+    return () => {
+      active = false;
+      void listener?.remove();
+    };
+  }, [navigate]);
 
   useEffect(() => {
     let listener: { remove: () => void } | undefined;
