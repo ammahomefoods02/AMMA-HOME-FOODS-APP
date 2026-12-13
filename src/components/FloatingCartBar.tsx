@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+
 import {
   useLocation,
   useNavigate,
@@ -20,40 +20,6 @@ export default function FloatingCartBar() {
     items,
     removeFromCart,
   } = useCart();
-
-  const [navVisible, setNavVisible] =
-    useState(true);
-
-  useEffect(() => {
-    let lastY = window.scrollY;
-
-    const handleScroll = () => {
-      const currentY = window.scrollY;
-
-      if (
-        currentY > lastY &&
-        currentY > 90
-      ) {
-        setNavVisible(false);
-      } else {
-        setNavVisible(true);
-      }
-
-      lastY = currentY;
-    };
-
-    window.addEventListener(
-      "scroll",
-      handleScroll,
-      { passive: true }
-    );
-
-    return () =>
-      window.removeEventListener(
-        "scroll",
-        handleScroll
-      );
-  }, []);
 
   const hiddenPages = [
     "/",
@@ -78,11 +44,7 @@ export default function FloatingCartBar() {
 
   return (
     <div
-      className={`fixed left-3 right-3 z-[65] transition-all duration-300 ${
-        navVisible
-          ? "bottom-[86px] translate-y-0 opacity-100"
-          : "bottom-3 translate-y-0 opacity-100"
-      }`}
+      className="fixed left-3 right-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[65]"
     >
       <div className="mx-auto flex max-w-md items-center gap-3 rounded-[1.5rem] border border-white/90 bg-[#173f2d]/95 p-2.5 shadow-[0_18px_50px_rgba(20,61,41,0.27)] backdrop-blur-2xl">
         <img
