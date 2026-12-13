@@ -445,6 +445,16 @@ export const AuthProvider: React.FC<{
       // no orders. Keep the last successful result instead of showing a
       // misleading empty history.
       const message = error instanceof Error ? error.message : "Unable to load your order history.";
+      if (error instanceof ApiError && error.status === 401) {
+        // A cached profile is not an authenticated session. Clear only this
+        // device's invalid session and its account-scoped order cache.
+        clearAccessToken();
+        setUser(null);
+        setOrders([]);
+        localStorage.removeItem("amma-user");
+        localStorage.removeItem("user");
+        localStorage.removeItem("amma-orders");
+      }
       setOrdersError(message);
       console.error("Fetch orders error:", error);
     } finally {
