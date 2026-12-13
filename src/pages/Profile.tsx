@@ -1,7 +1,8 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
+  Bell,
   ChevronRight,
   LogOut,
   Mail,
@@ -16,6 +17,12 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
+import { Capacitor } from "@capacitor/core";
+import {
+  ANDROID_ORDER_PUSH_OPT_IN_KEY,
+  disableAndroidOrderPushNotifications,
+  requestAndroidOrderPushConsent,
+} from "@/lib/androidPush";
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -30,6 +37,10 @@ export default function Profile() {
   const [phoneDraft, setPhoneDraft] = useState("");
   const [editingPhone, setEditingPhone] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
+  const [savingPush, setSavingPush] = useState(false);
+  const [orderPushEnabled, setOrderPushEnabled] = useState(
+    () => localStorage.getItem(ANDROID_ORDER_PUSH_OPT_IN_KEY) === "true"
+  );
 
   if (!user) {
     return (
@@ -287,6 +298,54 @@ export default function Profile() {
           </div>
         )}
       </section>
+
+      {Capacitor.isNativePlatform() && (
+        <section className="mx-4 mt-4 rounded-[1.5rem] border border-white bg-white/90 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]">
+              <Bell className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[#293a30]">Order notifications</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#7b857d]">
+                Receive Android notifications when your order status changes. Promotional messages are not enabled by this setting.
+              </p>
+              <button
+                type="button"
+                disabled={savingPush}
+                onClick={async () => {
+                  setSavingPush(true);
+                  try {
+                    if (orderPushEnabled) {
+                      await disableAndroidOrderPushNotifications();
+                      setOrderPushEnabled(false);
+                      toast({ title: "Order notifications disabled" });
+                    } else {
+                      const result = await requestAndroidOrderPushConsent();
+                      if (result === "enabled") {
+                        setOrderPushEnabled(true);
+                        toast({ title: "Order notification permission enabled" });
+                      } else if (result === "denied") {
+                        toast({ title: "Allow notifications in Android settings to continue", variant: "destructive" });
+                      }
+                    }
+                  } catch (error) {
+                    toast({
+                      title: error instanceof Error ? error.message : "Unable to update notification settings",
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setSavingPush(false);
+                  }
+                }}
+                className="mt-3 min-h-[42px] rounded-xl bg-[#1f5b3a] px-4 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {savingPush ? "Please wait..." : orderPushEnabled ? "Turn off order notifications" : "Enable order notifications"}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <main className="px-4 pt-5">
         <div className="mb-3">
