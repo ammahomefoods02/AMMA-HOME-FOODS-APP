@@ -1,4 +1,5 @@
 import { apiJson, clearCsrfToken, setCsrfToken } from "@/lib/api";
+import { disableAndroidOrderPushNotifications } from "@/lib/androidPush";
 
 import React, {
   createContext,
@@ -607,6 +608,11 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const logout = useCallback(async () => {
+    try {
+      await disableAndroidOrderPushNotifications();
+    } catch (error) {
+      console.warn("Android push unregister failed during sign-out:", error);
+    }
     try {
       await apiJson("/auth/logout", { method: "POST" });
     } catch (error) {
