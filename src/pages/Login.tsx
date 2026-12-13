@@ -94,7 +94,7 @@ if (hasGoogleCallback) {
             clientId: GOOGLE_CLIENT_ID,
           });
 
-          setGoogleReady(true);
+          setGoogleInitState("ready");
         }
       } catch (error) {
         console.error(
