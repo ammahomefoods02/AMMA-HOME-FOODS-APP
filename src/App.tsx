@@ -18,6 +18,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { apiJson } from "@/lib/api";
 
 import FloatingCartBar from "@/components/FloatingCartBar";
 import SplashScreen from "./pages/SplashScreen";
@@ -61,11 +62,72 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
 
   useEffect(() => {
     // Each screen starts at its own top instead of inheriting the prior page's scroll.
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !user?.id) return;
+
+    let active = true;
+    let registrationListener: { remove: () => Promise<void> } | undefined;
+    let errorListener: { remove: () => Promise<void> } | undefined;
+
+    const registerForOrderUpdates = async () => {
+      const alreadyOptedIn = localStorage.getItem("amma-order-push-opt-in") === "true";
+      if (!alreadyOptedIn) {
+        const accepted = window.confirm(
+          "Would you like notifications about your Amma Home Foods order status? You can change notification permission in Android settings."
+        );
+        if (!accepted) return;
+        localStorage.setItem("amma-order-push-opt-in", "true");
+      }
+
+      try {
+        let permission = await PushNotifications.checkPermissions();
+        if (permission.receive !== "granted") {
+          permission = await PushNotifications.requestPermissions();
+        }
+        if (!active || permission.receive !== "granted") return;
+
+        registrationListener = await PushNotifications.addListener("registration", async ({ value }) => {
+          if (!active || !value) return;
+          localStorage.setItem("amma-android-push-token", value);
+          try {
+            await apiJson("/push/android/register", {
+              method: "POST",
+              body: JSON.stringify({
+                token: value,
+                order_updates_opt_in: true,
+                marketing_opt_in: false,
+              }),
+            });
+          } catch (error) {
+            console.error("Order notification registration failed:", error);
+          }
+        });
+
+        errorListener = await PushNotifications.addListener("registrationError", (error) => {
+          console.error("Android push registration error:", error);
+        });
+
+        await PushNotifications.register();
+      } catch (error) {
+        console.error("Android push setup failed:", error);
+      }
+    };
+
+    void registerForOrderUpdates();
+
+    return () => {
+      active = false;
+      void registrationListener?.remove();
+      void errorListener?.remove();
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     let listener: { remove: () => void } | undefined;
