@@ -116,6 +116,13 @@ interface VerifyPaymentResponse {
   verified?: boolean;
 }
 
+interface ReconcilePaymentResponse {
+  verified?: boolean;
+  paid?: boolean;
+  status?: string;
+  message?: string;
+}
+
 interface RazorpayInstance {
   open: () => void;
 }
@@ -540,6 +547,30 @@ export default function Checkout() {
   };
 
   /*
+   * Recover payments where the Android UPI app completes but the native
+   * Razorpay callback is delayed, incomplete, or reports a callback error.
+   * The backend independently checks captured payments with Razorpay.
+   */
+  const reconcilePayment = async (orderId: string): Promise<boolean> => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const result = await apiJson<ReconcilePaymentResponse>(
+          `/orders/${encodeURIComponent(orderId)}/reconcile-payment`,
+          { method: "POST" },
+        );
+        if (result.verified && result.paid) return true;
+      } catch (error) {
+        console.warn("Razorpay payment reconciliation attempt failed:", error);
+      }
+
+      if (attempt < 3) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
+    }
+    return false;
+  };
+
+  /*
    * Place order
    */
   const handlePlaceOrder = async () => {
@@ -663,11 +694,21 @@ export default function Checkout() {
 
             completeOrderSuccess(data);
           } catch (error) {
-            const code = String((error as { code?: unknown })?.code || "");
-            if (code === "PAYMENT_CANCELLED") {
-              alert("Payment was cancelled. Your order will remain pending until the payment window expires.");
+            /*
+             * A UPI app can report success even when the SDK return callback
+             * is incomplete. Never trust the client callback alone: ask our
+             * backend to inspect Razorpay's captured-payment records.
+             */
+            const recovered = await reconcilePayment(String(data.id));
+            if (recovered) {
+              completeOrderSuccess(data);
             } else {
-              alert(error instanceof Error ? error.message : "Payment could not be completed.");
+              const code = String((error as { code?: unknown })?.code || "");
+              if (code === "PAYMENT_CANCELLED") {
+                alert("Payment was not confirmed. If your UPI app showed a debit, do not pay again yet; your order is still pending while we check the payment.");
+              } else {
+                alert("We could not confirm the payment yet. Your order is saved as pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
+              }
             }
           } finally {
             setPlacingOrder(false);
@@ -754,14 +795,13 @@ export default function Checkout() {
 
                   completeOrderSuccess(data);
                 } catch (error) {
-                  console.error(
-                    "Payment verification error:",
-                    error
-                  );
-
-                  alert(
-                    "Payment verification failed. Please contact support."
-                  );
+                  console.error("Payment verification error:", error);
+                  const recovered = await reconcilePayment(String(data.id));
+                  if (recovered) {
+                    completeOrderSuccess(data);
+                  } else {
+                    alert("We could not confirm the payment yet. Your order remains pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
+                  }
                 } finally {
                   setPlacingOrder(
                     false
