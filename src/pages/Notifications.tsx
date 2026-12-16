@@ -35,9 +35,11 @@ interface NotificationResponse {
 }
 
 function statusLabel(status: string): string {
-  return status.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return status
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
-
 function statusIcon(status: string) {
   const value = status.toLowerCase();
   if (value.includes("payment")) return WalletCards;
