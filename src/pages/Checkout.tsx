@@ -334,6 +334,109 @@ export default function Checkout() {
   }, [user?.id]);
 
   /*
+   * Recover saved Razorpay payments before any render guard can return.
+   * The app can be reopened on Checkout after Android has been restarted.
+   */
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    let recovering = false;
+    let appStateListener: { remove: () => Promise<void> } | undefined;
+
+    const recoverPendingPayment = async () => {
+      if (recovering || !active || step === "success") return;
+      let pending: {
+        orderId?: string;
+        order?: CreateOrderResponse;
+        snapshot?: OrderSuccessSnapshot;
+      } | null = null;
+      try {
+        const raw = localStorage.getItem(PENDING_RAZORPAY_RECOVERY_KEY);
+        if (!raw) return;
+        pending = JSON.parse(raw);
+      } catch (error) {
+        console.warn("Unable to read saved Razorpay recovery state:", error);
+        return;
+      }
+      if (!pending?.orderId || !pending.order) return;
+
+      recovering = true;
+      setPlacingOrder(true);
+      try {
+        const retryDelays = [1500, 3000, 5000, 8000, 12000, 15000, 20000];
+        let paid = false;
+        for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+          try {
+            const result = await apiJson<ReconcilePaymentResponse>(
+              `/orders/${encodeURIComponent(pending.orderId)}/reconcile-payment`,
+              { method: "POST" },
+            );
+            if (result.verified && result.paid) {
+              paid = true;
+              break;
+            }
+          } catch (error) {
+            console.warn("Saved Razorpay payment recovery attempt failed:", error);
+          }
+          if (attempt < retryDelays.length) {
+            await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
+          }
+        }
+
+        if (active && paid && pending.order) {
+          const snapshot = pending.snapshot;
+          localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
+          setOrderResult({
+            id: String(pending.order.order_number || pending.order.order_id || pending.order.id || "ORDER"),
+            customerName: user.name,
+            phone: user.phone || "",
+            address: snapshot?.address || "",
+            paymentMethod: "razorpay",
+            totalAmount: Number(pending.order.amount) / 100,
+            items: snapshot?.items || items.map((item) => ({
+              name: item.product.name,
+              weight: item.variant.weight,
+              price: item.variant.price,
+              quantity: item.quantity,
+            })),
+          });
+          setStep("success");
+          window.scrollTo(0, 0);
+          clearCart();
+          void fetchOrders().catch((error) => {
+            console.error("Refresh order history after payment recovery:", error);
+          });
+          playSuccessSound();
+        }
+      } finally {
+        recovering = false;
+        if (active) setPlacingOrder(false);
+      }
+    };
+
+    void recoverPendingPayment();
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) void recoverPendingPayment();
+      }).then((listener) => {
+        appStateListener = listener;
+        if (!active) void listener.remove();
+      });
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void recoverPendingPayment();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      void appStateListener?.remove();
+    };
+  // This listener is scoped to the active customer and checkout step.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, step]);
+
+  /*
    * Login protection
    */
   if (!user) {
@@ -579,68 +682,7 @@ export default function Checkout() {
     return false;
   };
 
-  /*
-   * Re-check the saved order whenever Android returns from UPI, and when
-   * Checkout is reopened after a process restart. Only the backend can
-   * confirm that Razorpay captured the payment.
-   */
-  useEffect(() => {
-    if (!user?.id) return;
-    let active = true;
-    let recovering = false;
-    let appStateListener: { remove: () => Promise<void> } | undefined;
 
-    const recoverPendingPayment = async () => {
-      if (recovering || !active || step === "success") return;
-      let pending: {
-        orderId?: string;
-        order?: CreateOrderResponse;
-        snapshot?: OrderSuccessSnapshot;
-      } | null = null;
-      try {
-        const raw = localStorage.getItem(PENDING_RAZORPAY_RECOVERY_KEY);
-        if (!raw) return;
-        pending = JSON.parse(raw);
-      } catch (error) {
-        console.warn("Unable to read saved Razorpay recovery state:", error);
-        return;
-      }
-      if (!pending?.orderId || !pending.order) return;
-
-      recovering = true;
-      setPlacingOrder(true);
-      try {
-        const recovered = await reconcilePayment(pending.orderId);
-        if (active && recovered && pending.order) {
-          completeOrderSuccess(pending.order, pending.snapshot);
-        }
-      } finally {
-        recovering = false;
-        if (active) setPlacingOrder(false);
-      }
-    };
-
-    void recoverPendingPayment();
-    if (Capacitor.isNativePlatform()) {
-      void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
-        if (isActive) void recoverPendingPayment();
-      }).then((listener) => {
-        appStateListener = listener;
-        if (!active) void listener.remove();
-      });
-    }
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") void recoverPendingPayment();
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      void appStateListener?.remove();
-    };
-  // The listener intentionally captures the checkout functions for this mount.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, step]);
 
   /*
    * Place order
