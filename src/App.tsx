@@ -8,8 +8,6 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { useSwipeable } from "react-swipeable";
-import { motion } from "framer-motion";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
@@ -19,6 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { apiJson } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 import FloatingCartBar from "@/components/FloatingCartBar";
 import SplashScreen from "./pages/SplashScreen";
@@ -32,6 +31,7 @@ import Signup from "./pages/Signup";
 import VerifySignup from "./pages/VerifySignup";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
+import Notifications from "./pages/Notifications";
 import Search from "./pages/Search";
 import Menu from "./pages/Menu";
 import Contact from "./pages/Contact";
@@ -63,6 +63,24 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    // Create the dedicated order channel before the customer enables FCM.
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+    void PushNotifications.createChannel({
+      id: "order_updates",
+      name: "Order Updates",
+      description: "Order placement, payment and delivery tracking updates",
+      importance: 4,
+      visibility: 0,
+      vibration: true,
+      lights: true,
+      lightColor: "#39764d",
+    }).catch((error) => {
+      console.warn("Unable to create order notification channel:", error);
+    });
+  }, []);
 
   useEffect(() => {
     // Each screen starts at its own top instead of inheriting the prior page's scroll.
@@ -77,14 +95,10 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     let errorListener: { remove: () => Promise<void> } | undefined;
 
     const registerForOrderUpdates = async () => {
-      const alreadyOptedIn = localStorage.getItem("amma-order-push-opt-in") === "true";
-      if (!alreadyOptedIn) {
-        const accepted = window.confirm(
-          "Would you like notifications about your Amma Home Foods order status? You can change notification permission in Android settings."
-        );
-        if (!accepted) return;
-        localStorage.setItem("amma-order-push-opt-in", "true");
-      }
+      // Push consent is managed explicitly in Profile. Re-register only a
+      // device that already opted in, so login never prompts unexpectedly.
+      if (!localStorage.getItem("android_fcm_token")) return;
+      const marketingOptIn = localStorage.getItem("android_fcm_marketing_opt_in") === "true";
 
       try {
         let permission = await PushNotifications.checkPermissions();
@@ -95,14 +109,14 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
         registrationListener = await PushNotifications.addListener("registration", async ({ value }) => {
           if (!active || !value) return;
-          localStorage.setItem("amma-android-push-token", value);
+          localStorage.setItem("android_fcm_token", value);
           try {
             await apiJson("/push/android/register", {
               method: "POST",
               body: JSON.stringify({
                 token: value,
                 order_updates_opt_in: true,
-                marketing_opt_in: false,
+                marketing_opt_in: marketingOptIn,
               }),
             });
           } catch (error) {
@@ -132,6 +146,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let listener: { remove: () => void } | undefined;
     let pushActionListener: { remove: () => Promise<void> } | undefined;
+    let pushReceivedListener: { remove: () => Promise<void> } | undefined;
 
     CapacitorApp.addListener("backButton", () => {
       const noBackPages = ["/", "/home", "/login"];
@@ -146,10 +161,19 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     });
 
     if (Capacitor.isNativePlatform()) {
+      void PushNotifications.addListener("pushNotificationReceived", (notification) => {
+        toast({
+          title: notification.title || "Amma Home Foods update",
+          description: notification.body || "Your order has a new update.",
+        });
+      }).then((sub) => {
+        pushReceivedListener = sub;
+      });
+
       void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
         const type = String(notification.data?.type || "");
         if (type === "order_status") {
-          navigate("/orders");
+          navigate("/notifications");
         } else if (type === "marketing_campaign") {
           navigate("/home");
         }
@@ -161,29 +185,12 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     return () => {
       listener?.remove();
       void pushActionListener?.remove();
+      void pushReceivedListener?.remove();
     };
-  }, [location.pathname, navigate]);
-
-  const handlers = useSwipeable({
-    onSwipedRight: (e) => {
-      const startX = e.initial[0];
-      const noBackPages = ["/", "/home", "/login"];
-
-      if (
-        startX < 35 &&
-        e.deltaX > 100 &&
-        !noBackPages.includes(location.pathname)
-      ) {
-        navigate(-1);
-      }
-    },
-    trackTouch: true,
-    trackMouse: false,
-    preventScrollOnSwipe: false,
-  });
+  }, [location.pathname, navigate, toast]);
 
   return (
-    <div {...handlers} className="min-h-[100dvh] w-full touch-pan-y">
+    <div className="min-h-[100dvh] w-full touch-pan-y">
       {/* Do not transform the route wrapper: transformed ancestors break
           position:fixed navigation in Android WebView and can trap scrolling. */}
       <div key={location.pathname} className="min-h-[100dvh] w-full">
@@ -224,6 +231,7 @@ export default function App() {
                     <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
                     <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                     <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
+                    <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
                     <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
                     <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />

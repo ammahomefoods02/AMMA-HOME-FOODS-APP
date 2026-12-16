@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      - repair/android-functional-2026-12
+      - fix/android-customer-notifications-2026-12
     paths:
       - "src/**"
       - "public/**"
@@ -96,7 +98,7 @@ jobs:
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.ammahomepickles.app' versionCode='8'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.ammahomepickles.app' versionCode='11'"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

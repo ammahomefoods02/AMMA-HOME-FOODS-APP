@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   ArrowLeft,
   Check,
@@ -94,6 +95,12 @@ interface RazorpayResponse {
   razorpay_signature: string;
 }
 
+interface RazorpayNativePlugin {
+  open(options: Omit<RazorpayOptions, "handler">): Promise<RazorpayResponse>;
+}
+
+const RazorpayNative = registerPlugin<RazorpayNativePlugin>("RazorpayNative");
+
 interface CreateOrderResponse {
   id?: string | number;
   order_id?: string | number;
@@ -107,6 +114,13 @@ interface CreateOrderResponse {
 
 interface VerifyPaymentResponse {
   verified?: boolean;
+}
+
+interface ReconcilePaymentResponse {
+  verified?: boolean;
+  paid?: boolean;
+  status?: string;
+  message?: string;
 }
 
 interface RazorpayInstance {
@@ -533,6 +547,30 @@ export default function Checkout() {
   };
 
   /*
+   * Recover payments where the Android UPI app completes but the native
+   * Razorpay callback is delayed, incomplete, or reports a callback error.
+   * The backend independently checks captured payments with Razorpay.
+   */
+  const reconcilePayment = async (orderId: string): Promise<boolean> => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const result = await apiJson<ReconcilePaymentResponse>(
+          `/orders/${encodeURIComponent(orderId)}/reconcile-payment`,
+          { method: "POST" },
+        );
+        if (result.verified && result.paid) return true;
+      } catch (error) {
+        console.warn("Razorpay payment reconciliation attempt failed:", error);
+      }
+
+      if (attempt < 3) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
+    }
+    return false;
+  };
+
+  /*
    * Place order
    */
   const handlePlaceOrder = async () => {
@@ -596,6 +634,88 @@ export default function Checkout() {
         paymentMethod ===
         "razorpay"
       ) {
+        const razorpayConfig: NonNullable<RazorpayOptions["config"]> = {
+          display: {
+            blocks: {
+              payment_methods: {
+                name: "Pay Using",
+                instruments: [
+                  { method: "upi" },
+                  { method: "card" },
+                  { method: "netbanking" },
+                  { method: "wallet" },
+                ],
+              },
+            },
+            sequence: ["block.payment_methods"],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        };
+
+        if (Capacitor.isNativePlatform()) {
+          const nativeOptions: Omit<RazorpayOptions, "handler"> = {
+            key: data.key_id || data.razorpay_key_id || "",
+            amount: Number(data.amount),
+            currency: data.currency || "INR",
+            name: "Amma Home Foods",
+            description: "Order Payment",
+            order_id: data.razorpay_order_id || "",
+            prefill: {
+              name: user.name,
+              contact: user.phone,
+            },
+            theme: { color: "#f97316" },
+            config: razorpayConfig,
+          };
+
+          if (!nativeOptions.key || !nativeOptions.order_id || !data.id || !Number.isFinite(nativeOptions.amount) || nativeOptions.amount <= 0) {
+            throw new Error("The server returned incomplete Razorpay order details.");
+          }
+
+          try {
+            const paymentResponse = await RazorpayNative.open(nativeOptions);
+            const verifyData = await apiJson<VerifyPaymentResponse>(
+              `/orders/${encodeURIComponent(String(data.id))}/verify-payment`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: paymentResponse.razorpay_order_id,
+                  razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                  razorpay_signature: paymentResponse.razorpay_signature,
+                }),
+              },
+            );
+
+            if (!verifyData.verified) {
+              throw new Error("Payment verification failed. Please contact support.");
+            }
+
+            completeOrderSuccess(data);
+          } catch (error) {
+            /*
+             * A UPI app can report success even when the SDK return callback
+             * is incomplete. Never trust the client callback alone: ask our
+             * backend to inspect Razorpay's captured-payment records.
+             */
+            const recovered = await reconcilePayment(String(data.id));
+            if (recovered) {
+              completeOrderSuccess(data);
+            } else {
+              const code = String((error as { code?: unknown })?.code || "");
+              if (code === "PAYMENT_CANCELLED") {
+                alert("Payment was not confirmed. If your UPI app showed a debit, do not pay again yet; your order is still pending while we check the payment.");
+              } else {
+                alert("We could not confirm the payment yet. Your order is saved as pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
+              }
+            }
+          } finally {
+            setPlacingOrder(false);
+          }
+          return;
+        }
+
         if (!window.Razorpay) {
           alert(
             "Razorpay failed to load. Please check your internet connection and try again."
@@ -641,25 +761,7 @@ export default function Checkout() {
 
             order_id:
               data.razorpay_order_id,
-            config: {
-              display: {
-                blocks: {
-                  payment_methods: {
-                    name: "Pay Using",
-                    instruments: [
-                      { method: "upi" },
-                      { method: "card" },
-                      { method: "netbanking" },
-                      { method: "wallet" },
-                    ],
-                  },
-                },
-                sequence: ["block.payment_methods"],
-                preferences: {
-                  show_default_blocks: true,
-                },
-              },
-            },
+            config: razorpayConfig,
             handler:
               async (
                 razorpayResponse
@@ -693,14 +795,13 @@ export default function Checkout() {
 
                   completeOrderSuccess(data);
                 } catch (error) {
-                  console.error(
-                    "Payment verification error:",
-                    error
-                  );
-
-                  alert(
-                    "Payment verification failed. Please contact support."
-                  );
+                  console.error("Payment verification error:", error);
+                  const recovered = await reconcilePayment(String(data.id));
+                  if (recovered) {
+                    completeOrderSuccess(data);
+                  } else {
+                    alert("We could not confirm the payment yet. Your order remains pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
+                  }
                 } finally {
                   setPlacingOrder(
                     false

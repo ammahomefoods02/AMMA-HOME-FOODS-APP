@@ -1,5 +1,6 @@
-import { ApiError, apiJson, clearAccessToken, setAccessToken } from "@/lib/api";
+import { ApiError, apiJson, clearAccessToken, clearCsrfToken, setAccessToken } from "@/lib/api";
 import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
 
 import React, {
   createContext,
@@ -29,6 +30,8 @@ export interface OrderItem {
 
 export type OrderStatus =
   | "pending"
+  | "payment_pending"
+  | "payment_failed"
   | "confirmed"
   | "preparing"
   | "shipped"
@@ -110,6 +113,7 @@ interface ApiOrder {
 interface AuthApiResponse {
   user?: Record<string, unknown>;
   access_token?: string;
+  csrf_token?: string;
   setup_required?: boolean;
   requires_2fa?: boolean;
   phone?: string;
@@ -224,16 +228,26 @@ function normalizeStatus(
     case "order placed":
       return "pending";
 
+    case "payment_pending":
+      return "payment_pending";
+
+    case "payment_failed":
+      return "payment_failed";
+
     case "confirmed":
     case "confirm":
       return "confirmed";
 
+    case "processing":
     case "preparing":
     case "preparing order":
+    case "packed":
+    case "ready_to_ship":
       return "preparing";
 
     case "shipped":
     case "shipping":
+    case "in_transit":
       return "shipped";
 
     case "out_for_delivery":
@@ -423,6 +437,18 @@ export const AuthProvider: React.FC<{
     if (!normalized.id || !normalized.email) {
       throw new Error("The API returned an incomplete account profile.");
     }
+    try {
+      const previousRaw = localStorage.getItem("amma-user") || localStorage.getItem("user");
+      if (previousRaw) {
+        const previousUser = normalizeUser(JSON.parse(previousRaw) as Record<string, unknown>);
+        if (previousUser.id && previousUser.id !== normalized.id) {
+          setOrders([]);
+          localStorage.removeItem("amma-orders");
+        }
+      }
+    } catch {
+      localStorage.removeItem("amma-orders");
+    }
     setUser(normalized);
     localStorage.setItem("amma-user", JSON.stringify(normalized));
     localStorage.setItem("user", JSON.stringify(normalized));
@@ -430,10 +456,12 @@ export const AuthProvider: React.FC<{
   }, []);
 
   const fetchOrders = useCallback(async () => {
+    const requestVersion = authRequestVersion.current;
     setOrdersLoading(true);
     setOrdersError(null);
     try {
       const data = await apiJson<unknown>("/orders/mine");
+      if (requestVersion !== authRequestVersion.current) return;
       if (!Array.isArray(data)) {
         throw new Error("The order-history API returned an unexpected response.");
       }
@@ -441,6 +469,7 @@ export const AuthProvider: React.FC<{
       setOrders(normalized);
       localStorage.setItem("amma-orders", JSON.stringify(normalized));
     } catch (error) {
+      if (requestVersion !== authRequestVersion.current) return;
       // A temporary network/API failure is not proof that the account has
       // no orders. Keep the last successful result instead of showing a
       // misleading empty history.
@@ -448,7 +477,8 @@ export const AuthProvider: React.FC<{
       if (error instanceof ApiError && error.status === 401) {
         // A cached profile is not an authenticated session. Clear only this
         // device's invalid session and its account-scoped order cache.
-        clearAccessToken();
+        await clearAccessToken();
+        clearCsrfToken();
         setUser(null);
         setOrders([]);
         localStorage.removeItem("amma-user");
@@ -458,7 +488,9 @@ export const AuthProvider: React.FC<{
       setOrdersError(message);
       console.error("Fetch orders error:", error);
     } finally {
-      setOrdersLoading(false);
+      if (requestVersion === authRequestVersion.current) {
+        setOrdersLoading(false);
+      }
     }
   }, []);
 
@@ -483,7 +515,14 @@ export const AuthProvider: React.FC<{
           : profileResponse as Record<string, unknown>;
       const currentUser = saveUser(profile);
       if (currentUser.isAdmin) {
-        throw new Error("Administrator accounts must use Website Admin 2FA.");
+        await clearAccessToken();
+        clearCsrfToken();
+        setUser(null);
+        setOrders([]);
+        localStorage.removeItem("amma-user");
+        localStorage.removeItem("user");
+        localStorage.removeItem("amma-orders");
+        return null;
       }
       await fetchOrders();
       return currentUser;
@@ -496,7 +535,8 @@ export const AuthProvider: React.FC<{
       // must never destroy a valid locally-held session token.
       const status = error instanceof ApiError ? error.status : null;
       if (status === 401 || status === 403) {
-        clearAccessToken();
+        await clearAccessToken();
+        clearCsrfToken();
         setUser(null);
         setOrders([]);
         setOrdersError(null);
@@ -578,11 +618,14 @@ export const AuthProvider: React.FC<{
         "This is an administrator account. Sign in through the existing Website Admin login and complete its 2FA verification, then return to the app."
       );
     }
-    if (!data?.user || !data?.access_token) {
-      throw new Error("The server did not return a valid login token and account profile.");
+    const hasSession = Capacitor.isNativePlatform()
+      ? Boolean(data?.access_token)
+      : Boolean(data?.csrf_token);
+    if (!data?.user || !hasSession) {
+      throw new Error("The server did not return a valid login session and account profile.");
     }
 
-    setAccessToken(data.access_token);
+    if (data.access_token) await setAccessToken(data.access_token);
     const currentUser = saveUser(data.user);
     if (currentUser.isAdmin) {
       throw new Error("Administrator access requires Website Admin 2FA.");
@@ -603,11 +646,14 @@ export const AuthProvider: React.FC<{
         "This is an administrator account. Complete sign-in through the existing Website Admin 2FA flow, then return to the app."
       );
     }
-    if (!data?.user || !data?.access_token) {
-      throw new Error("The server did not return a valid login token and account profile.");
+    const hasSession = Capacitor.isNativePlatform()
+      ? Boolean(data?.access_token)
+      : Boolean(data?.csrf_token);
+    if (!data?.user || !hasSession) {
+      throw new Error("The server did not return a valid login session and account profile.");
     }
 
-    setAccessToken(data.access_token);
+    if (data.access_token) await setAccessToken(data.access_token);
     const currentUser = saveUser(data.user);
     if (currentUser.isAdmin) {
       throw new Error("Administrator access requires Website Admin 2FA.");
@@ -636,38 +682,41 @@ export const AuthProvider: React.FC<{
     // Remove this device token before revoking the session so the previous
     // account cannot receive order alerts after logout.
     if (Capacitor.isNativePlatform()) {
-      const pushToken = localStorage.getItem("amma-android-push-token");
-      if (pushToken) {
-        try {
+      const pushToken = localStorage.getItem("android_fcm_token");
+      try {
+        if (pushToken) {
           await apiJson("/push/android/unregister", {
             method: "POST",
             body: JSON.stringify({ token: pushToken }),
           });
-        } catch (error) {
-          console.warn("Push token unregister failed:", error);
         }
+        await PushNotifications.unregister();
+      } catch (error) {
+        console.warn("Push token unregister failed:", error);
       }
     }
 
-    // Start server-side revocation while the bearer token is still available.
-    const revokeRequest = apiJson("/auth/logout", { method: "POST" });
-
-    // Immediately clear local authentication so protected routes cannot
-    // briefly render the previous account while the network request completes.
+    // Hide the account immediately, but keep the encrypted token until the
+    // server has received the revocation request.
     localStorage.removeItem("amma-user");
     localStorage.removeItem("user");
-    clearAccessToken();
     localStorage.removeItem("amma-orders");
     localStorage.removeItem("signup-password");
-    localStorage.removeItem("amma-android-push-token");
+    localStorage.removeItem("android_fcm_token");
+    localStorage.removeItem("android_fcm_marketing_opt_in");
+    localStorage.removeItem("android_push_pending_preferences");
+    localStorage.removeItem("amma-order-push-opt-in");
     setUser(null);
     setOrders([]);
     setOrdersError(null);
 
     try {
-      await revokeRequest;
+      await apiJson("/auth/logout", { method: "POST" });
     } catch (error) {
       console.warn("Server sign-out request failed; local session was cleared:", error);
+    } finally {
+      await clearAccessToken();
+      clearCsrfToken();
     }
   }, []);
 
