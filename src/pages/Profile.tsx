@@ -5,6 +5,7 @@ import { apiJson } from "@/lib/api";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
+  Bell,
   ChevronRight,
   LogOut,
   Mail,
@@ -243,6 +244,13 @@ export default function Profile() {
         orders.length === 1 ? "" : "s"
       }`,
       path: "/orders",
+    },
+
+    {
+      icon: Bell,
+      label: "Notifications",
+      sub: "Order, payment and delivery updates",
+      path: "/notifications",
     },
 
     {
