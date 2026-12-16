@@ -638,6 +638,8 @@ export default function Checkout() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       void appStateListener?.remove();
     };
+  // The listener intentionally captures the checkout functions for this mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, step]);
 
   /*
