@@ -24,6 +24,21 @@ const statusConfig = {
     label: "Order Placed",
     step: 1,
   },
+  payment_pending: {
+    icon: WalletCards,
+    label: "Payment Pending",
+    step: 1,
+  },
+  payment_failed: {
+    icon: WalletCards,
+    label: "Payment Failed",
+    step: 1,
+  },
+  cancelled: {
+    icon: Package,
+    label: "Cancelled",
+    step: 1,
+  },
   confirmed: {
     icon: CheckCircle2,
     label: "Confirmed",
@@ -56,14 +71,26 @@ function normalizeStatus(status?: string): OrderStatus {
     case "pending":
     case "order placed":
       return "pending";
+    case "payment_pending":
+      return "payment_pending";
+    case "payment_failed":
+      return "payment_failed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
     case "confirmed":
     case "confirm":
       return "confirmed";
+    case "processing":
     case "preparing":
     case "preparing order":
+    case "packed":
+    case "ready_to_ship":
       return "preparing";
     case "shipped":
     case "shipping":
+    case "in_transit":
+    case "out_for_delivery":
     case "out for delivery":
       return "shipped";
     case "delivered":
@@ -217,8 +244,17 @@ export default function Orders() {
                 .trim()
                 .toLowerCase();
 
+              const paymentStatus = String(order.payment_status ?? "").trim().toLowerCase();
               const paymentLabel =
-                paymentMethod === "cod" ? "Cash on Delivery" : "Paid Online";
+                paymentMethod === "cod"
+                  ? "Cash on Delivery"
+                  : paymentStatus === "paid"
+                    ? "Paid Online"
+                    : paymentStatus === "payment_pending"
+                      ? "Payment Pending"
+                      : paymentStatus === "failed"
+                        ? "Payment Failed"
+                        : "Online Payment";
 
               const totalAmount = Number(order.total_amount ?? 0);
 
