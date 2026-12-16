@@ -12,7 +12,7 @@ import {
 const DEFAULT_API = "https://api.ammahomepickles.in/api";
 const configuredApi = String(import.meta.env.VITE_API_URL || DEFAULT_API)
   .trim()
-  .replace(/\\/+$/, "");
+  .replace(/\/+$/, "");
 
 export const API = configuredApi.endsWith("/api")
   ? configuredApi
