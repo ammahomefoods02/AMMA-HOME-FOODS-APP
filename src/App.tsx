@@ -83,6 +83,14 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Reopen Checkout if a saved Razorpay order needs recovery after restart.
+    if (!user?.id || location.pathname === "/checkout") return;
+    if (localStorage.getItem("ahf_pending_razorpay_order")) {
+      navigate("/checkout", { replace: true });
+    }
+  }, [user?.id, location.pathname, navigate]);
+
+  useEffect(() => {
     // Each screen starts at its own top instead of inheriting the prior page's scroll.
     window.scrollTo(0, 0);
   }, [location.pathname]);
