@@ -535,7 +535,8 @@ export const AuthProvider: React.FC<{
       // must never destroy a valid locally-held session token.
       const status = error instanceof ApiError ? error.status : null;
       if (status === 401 || status === 403) {
-        clearAccessToken();
+        await clearAccessToken();
+        clearCsrfToken();
         setUser(null);
         setOrders([]);
         setOrdersError(null);
@@ -645,11 +646,14 @@ export const AuthProvider: React.FC<{
         "This is an administrator account. Complete sign-in through the existing Website Admin 2FA flow, then return to the app."
       );
     }
-    if (!data?.user || !data?.access_token) {
-      throw new Error("The server did not return a valid login token and account profile.");
+    const hasSession = Capacitor.isNativePlatform()
+      ? Boolean(data?.access_token)
+      : Boolean(data?.csrf_token);
+    if (!data?.user || !hasSession) {
+      throw new Error("The server did not return a valid login session and account profile.");
     }
 
-    setAccessToken(data.access_token);
+    if (data.access_token) await setAccessToken(data.access_token);
     const currentUser = saveUser(data.user);
     if (currentUser.isAdmin) {
       throw new Error("Administrator access requires Website Admin 2FA.");
@@ -692,15 +696,10 @@ export const AuthProvider: React.FC<{
       }
     }
 
-    // Start server-side revocation while the bearer token is still available.
-    const revokeRequest = apiJson("/auth/logout", { method: "POST" });
-
-    // Immediately clear local authentication so protected routes cannot
-    // briefly render the previous account while the network request completes.
+    // Hide the account immediately, but keep the encrypted token until the
+    // server has received the revocation request.
     localStorage.removeItem("amma-user");
     localStorage.removeItem("user");
-    await clearAccessToken();
-    clearCsrfToken();
     localStorage.removeItem("amma-orders");
     localStorage.removeItem("signup-password");
     localStorage.removeItem("android_fcm_token");
@@ -712,9 +711,12 @@ export const AuthProvider: React.FC<{
     setOrdersError(null);
 
     try {
-      await revokeRequest;
+      await apiJson("/auth/logout", { method: "POST" });
     } catch (error) {
       console.warn("Server sign-out request failed; local session was cleared:", error);
+    } finally {
+      await clearAccessToken();
+      clearCsrfToken();
     }
   }, []);
 
