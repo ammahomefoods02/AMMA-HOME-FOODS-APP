@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   ArrowLeft,
   Check,
@@ -93,6 +94,12 @@ interface RazorpayResponse {
   razorpay_payment_id: string;
   razorpay_signature: string;
 }
+
+interface RazorpayNativePlugin {
+  open(options: Omit<RazorpayOptions, "handler">): Promise<RazorpayResponse>;
+}
+
+const RazorpayNative = registerPlugin<RazorpayNativePlugin>("RazorpayNative");
 
 interface CreateOrderResponse {
   id?: string | number;
@@ -596,6 +603,78 @@ export default function Checkout() {
         paymentMethod ===
         "razorpay"
       ) {
+        const razorpayConfig: NonNullable<RazorpayOptions["config"]> = {
+          display: {
+            blocks: {
+              payment_methods: {
+                name: "Pay Using",
+                instruments: [
+                  { method: "upi" },
+                  { method: "card" },
+                  { method: "netbanking" },
+                  { method: "wallet" },
+                ],
+              },
+            },
+            sequence: ["block.payment_methods"],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        };
+
+        if (Capacitor.isNativePlatform()) {
+          const nativeOptions: Omit<RazorpayOptions, "handler"> = {
+            key: data.key_id || data.razorpay_key_id || "",
+            amount: Number(data.amount),
+            currency: data.currency || "INR",
+            name: "Amma Home Foods",
+            description: "Order Payment",
+            order_id: data.razorpay_order_id || "",
+            prefill: {
+              name: user.name,
+              contact: user.phone,
+            },
+            theme: { color: "#f97316" },
+            config: razorpayConfig,
+          };
+
+          if (!nativeOptions.key || !nativeOptions.order_id || !data.id || !Number.isFinite(nativeOptions.amount) || nativeOptions.amount <= 0) {
+            throw new Error("The server returned incomplete Razorpay order details.");
+          }
+
+          try {
+            const paymentResponse = await RazorpayNative.open(nativeOptions);
+            const verifyData = await apiJson<VerifyPaymentResponse>(
+              `/orders/${encodeURIComponent(String(data.id))}/verify-payment`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: paymentResponse.razorpay_order_id,
+                  razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                  razorpay_signature: paymentResponse.razorpay_signature,
+                }),
+              },
+            );
+
+            if (!verifyData.verified) {
+              throw new Error("Payment verification failed. Please contact support.");
+            }
+
+            completeOrderSuccess(data);
+          } catch (error) {
+            const code = String((error as { code?: unknown })?.code || "");
+            if (code === "PAYMENT_CANCELLED") {
+              alert("Payment was cancelled. Your order will remain pending until the payment window expires.");
+            } else {
+              alert(error instanceof Error ? error.message : "Payment could not be completed.");
+            }
+          } finally {
+            setPlacingOrder(false);
+          }
+          return;
+        }
+
         if (!window.Razorpay) {
           alert(
             "Razorpay failed to load. Please check your internet connection and try again."
@@ -641,25 +720,7 @@ export default function Checkout() {
 
             order_id:
               data.razorpay_order_id,
-            config: {
-              display: {
-                blocks: {
-                  payment_methods: {
-                    name: "Pay Using",
-                    instruments: [
-                      { method: "upi" },
-                      { method: "card" },
-                      { method: "netbanking" },
-                      { method: "wallet" },
-                    ],
-                  },
-                },
-                sequence: ["block.payment_methods"],
-                preferences: {
-                  show_default_blocks: true,
-                },
-              },
-            },
+            config: razorpayConfig,
             handler:
               async (
                 razorpayResponse
