@@ -66,6 +66,23 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
+    // Create the dedicated order channel before the customer enables FCM.
+    if (!Capacitor.isNativePlatform()) return;
+    void PushNotifications.createChannel({
+      id: "order_updates",
+      name: "Order Updates",
+      description: "Order placement, payment and delivery tracking updates",
+      importance: 4,
+      visibility: 0,
+      vibration: true,
+      lights: true,
+      lightColor: "#39764d",
+    }).catch((error) => {
+      console.warn("Unable to create order notification channel:", error);
+    });
+  }, []);
+
+  useEffect(() => {
     // Each screen starts at its own top instead of inheriting the prior page's scroll.
     window.scrollTo(0, 0);
   }, [location.pathname]);
