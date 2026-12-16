@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import {
   ArrowLeft,
   Check,
@@ -100,6 +101,12 @@ interface RazorpayNativePlugin {
 }
 
 const RazorpayNative = registerPlugin<RazorpayNativePlugin>("RazorpayNative");
+const PENDING_RAZORPAY_RECOVERY_KEY = "ahf_pending_razorpay_order";
+type OrderSuccessSnapshot = {
+  address: string;
+  paymentMethod: "cod" | "razorpay";
+  items: Array<{ name: string; weight: string; price: number; quantity: number }>;
+};
 
 interface CreateOrderResponse {
   id?: string | number;
@@ -514,7 +521,8 @@ export default function Checkout() {
    * refreshing order history. This prevents the empty-cart guard from
    * navigating away during either COD or verified Razorpay checkout.
    */
-  const completeOrderSuccess = (data: CreateOrderResponse) => {
+  const completeOrderSuccess = (data: CreateOrderResponse, snapshot?: OrderSuccessSnapshot) => {
+    localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
     setOrderResult({
       id: String(
         data.order_number ||
@@ -524,10 +532,10 @@ export default function Checkout() {
       ),
       customerName: user.name,
       phone: user.phone || "",
-      address: fullAddress,
-      paymentMethod,
+      address: snapshot?.address ?? fullAddress,
+      paymentMethod: snapshot?.paymentMethod ?? paymentMethod,
       totalAmount: Number(data.amount) / 100,
-      items: items.map((item) => ({
+      items: snapshot?.items ?? items.map((item) => ({
         name: item.product.name,
         weight: item.variant.weight,
         price: item.variant.price,
@@ -552,7 +560,8 @@ export default function Checkout() {
    * The backend independently checks captured payments with Razorpay.
    */
   const reconcilePayment = async (orderId: string): Promise<boolean> => {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    const retryDelays = [1500, 3000, 5000, 8000, 12000, 15000, 20000];
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
       try {
         const result = await apiJson<ReconcilePaymentResponse>(
           `/orders/${encodeURIComponent(orderId)}/reconcile-payment`,
@@ -563,12 +572,73 @@ export default function Checkout() {
         console.warn("Razorpay payment reconciliation attempt failed:", error);
       }
 
-      if (attempt < 3) {
-        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      if (attempt < retryDelays.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
       }
     }
     return false;
   };
+
+  /*
+   * Re-check the saved order whenever Android returns from UPI, and when
+   * Checkout is reopened after a process restart. Only the backend can
+   * confirm that Razorpay captured the payment.
+   */
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    let recovering = false;
+    let appStateListener: { remove: () => Promise<void> } | undefined;
+
+    const recoverPendingPayment = async () => {
+      if (recovering || !active || step === "success") return;
+      let pending: {
+        orderId?: string;
+        order?: CreateOrderResponse;
+        snapshot?: OrderSuccessSnapshot;
+      } | null = null;
+      try {
+        const raw = localStorage.getItem(PENDING_RAZORPAY_RECOVERY_KEY);
+        if (!raw) return;
+        pending = JSON.parse(raw);
+      } catch (error) {
+        console.warn("Unable to read saved Razorpay recovery state:", error);
+        return;
+      }
+      if (!pending?.orderId || !pending.order) return;
+
+      recovering = true;
+      setPlacingOrder(true);
+      try {
+        const recovered = await reconcilePayment(pending.orderId);
+        if (active && recovered && pending.order) {
+          completeOrderSuccess(pending.order, pending.snapshot);
+        }
+      } finally {
+        recovering = false;
+        if (active) setPlacingOrder(false);
+      }
+    };
+
+    void recoverPendingPayment();
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) void recoverPendingPayment();
+      }).then((listener) => {
+        appStateListener = listener;
+        if (!active) void listener.remove();
+      });
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void recoverPendingPayment();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      void appStateListener?.remove();
+    };
+  }, [user?.id, step]);
 
   /*
    * Place order
@@ -626,6 +696,29 @@ export default function Checkout() {
             : "",
         }),
       });
+
+      /*
+       * Save the order before handing control to Razorpay/UPI. This survives
+       * Android backgrounding and process restarts.
+       */
+      if (paymentMethod === "razorpay") {
+        const snapshot: OrderSuccessSnapshot = {
+          address: fullAddress,
+          paymentMethod: "razorpay",
+          items: items.map((item) => ({
+            name: item.product.name,
+            weight: item.variant.weight,
+            price: item.variant.price,
+            quantity: item.quantity,
+          })),
+        };
+        localStorage.setItem(PENDING_RAZORPAY_RECOVERY_KEY, JSON.stringify({
+          orderId: String(data.id || ""),
+          order: data,
+          snapshot,
+          savedAt: new Date().toISOString(),
+        }));
+      }
 
       /*
        * Razorpay
