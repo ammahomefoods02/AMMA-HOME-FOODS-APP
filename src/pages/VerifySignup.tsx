@@ -106,6 +106,14 @@ export default function VerifySignup() {
   };
 
   const handleVerify = async () => {
+    if (seconds <= 0) {
+      toast({
+        title: "OTP expired. Request a new code to continue.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (otp.length !== 6) {
       toast({
         title: "Enter valid OTP",
@@ -155,7 +163,9 @@ export default function VerifySignup() {
 
       localStorage.setItem("amma-user", JSON.stringify(normalizedUser));
       localStorage.setItem("user", JSON.stringify(normalizedUser));
-      localStorage.setItem("token", verifyData.access_token);
+      // Native access tokens are stored by apiFetch in Android Keystore.
+      // Browser sessions continue to use the website's HttpOnly cookie.
+      localStorage.removeItem("token");
 
       toast({
         title: "Account verified successfully",
@@ -268,7 +278,7 @@ export default function VerifySignup() {
             whileTap={{ scale: 0.97 }}
             type="button"
             onClick={handleVerify}
-            disabled={loading}
+            disabled={loading || seconds <= 0}
             className="mt-5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1f5b3a] font-semibold text-white shadow-[0_14px_30px_rgba(31,91,58,0.22)] disabled:opacity-55"
           >
             <CheckCircle2 className="h-4 w-4" />
