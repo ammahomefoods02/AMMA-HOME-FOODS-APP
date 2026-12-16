@@ -67,7 +67,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Create the dedicated order channel before the customer enables FCM.
-    if (!Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
     void PushNotifications.createChannel({
       id: "order_updates",
       name: "Order Updates",
