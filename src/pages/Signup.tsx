@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
-import { apiJson } from "@/lib/api";
+import { requestSignupOtp } from "@/lib/signupApi";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -39,9 +39,9 @@ export default function Signup() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({
-        title: "Password must be at least 6 characters",
+        title: "Password must be at least 8 characters",
         variant: "destructive",
       });
       return;
@@ -50,14 +50,11 @@ export default function Signup() {
     setLoading(true);
 
     try {
-      await apiJson("/auth/signup/request-otp", {
-        method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          password,
-        }),
+      await requestSignupOtp({
+        name,
+        email,
+        phone,
+        password,
       });
 
       toast({
@@ -201,11 +198,11 @@ export default function Signup() {
 
                   <input
                     type={showPw ? "text" : "password"}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Minimum 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={6}
+                    minLength={8}
                     className="min-h-[54px] w-full bg-transparent text-sm text-[#293a30] outline-none"
                   />
 

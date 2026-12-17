@@ -592,9 +592,9 @@ export const AuthProvider: React.FC<{
     _password: string
   ): Promise<boolean> => {
     try {
-      await apiJson("/auth/signup/request-otp", {
+      await apiJson("/auth/send-signup-otp", {
         method: "POST",
-        body: JSON.stringify({ name, email, phone, password: _password }),
+        body: JSON.stringify({ full_name: name, email, phone, password: _password }),
       });
       return true;
     } catch (error) {

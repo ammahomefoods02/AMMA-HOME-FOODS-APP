@@ -6,6 +6,7 @@ from bson import ObjectId
 from models import Product
 from middleware.admin_middleware import get_admin_user
 from config import settings
+from cache import get_cached_json, set_cached_json, invalidate_public_products
 
 
 router = APIRouter(
@@ -50,6 +51,10 @@ def serialize_product(product: dict) -> dict:
 
 @router.get("")
 async def list_products(category: str | None = None):
+    cache_key = f"ahf:app:products:list:{(category or 'all').strip().lower()}"
+    cached = await get_cached_json(cache_key)
+    if cached is not None:
+        return cached
     query = {"is_active": True}
 
     if category:
@@ -60,6 +65,7 @@ async def list_products(category: str | None = None):
     async for product in db.products.find(query):
         products.append(serialize_product(product))
 
+    await set_cached_json(cache_key, products, ttl_seconds=180)
     return products
 
 
@@ -69,6 +75,10 @@ async def list_products(category: str | None = None):
 
 @router.get("/{product_id}")
 async def get_product(product_id: str):
+    cache_key = f"ahf:app:products:detail:{product_id}"
+    cached = await get_cached_json(cache_key)
+    if cached is not None:
+        return cached
     lookup = [{"id": product_id}]
     if ObjectId.is_valid(product_id):
         lookup.append({"_id": ObjectId(product_id)})
@@ -84,7 +94,9 @@ async def get_product(product_id: str):
             detail="Product not found",
         )
 
-    return serialize_product(product)
+    result = serialize_product(product)
+    await set_cached_json(cache_key, result, ttl_seconds=180)
+    return result
 
 
 # ---------------------------------------------------------
@@ -121,6 +133,7 @@ async def create_product(
             detail="Product already exists",
         )
 
+    await invalidate_public_products()
     return {
         "success": True,
         "message": "Product created successfully",
@@ -156,6 +169,7 @@ async def update_product(
             detail="Product not found",
         )
 
+    await invalidate_public_products()
     return {
         "success": True,
         "message": "Product updated successfully",
@@ -187,6 +201,7 @@ async def update_product_status(
             detail="Product not found",
         )
 
+    await invalidate_public_products()
     return {
         "success": True,
         "message": (
@@ -217,6 +232,7 @@ async def delete_product(
             detail="Product not found",
         )
 
+    await invalidate_public_products()
     return {
         "success": True,
         "message": "Product deleted successfully",

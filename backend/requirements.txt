@@ -19,3 +19,4 @@ shipday
 reportlab
 google-auth
 slowapi
+redis>=5.0.0,<7.0.0

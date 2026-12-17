@@ -37,11 +37,15 @@ import Menu from "./pages/Menu";
 import Contact from "./pages/Contact";
 import NotFound from "./pages/NotFound";
 import ForgotPassword from "./pages/ForgotPassword";
+import VerifyResetOTP from "./pages/VerifyResetOTP";
+import ResetPassword from "./pages/ResetPassword";
+import PasswordSuccess from "./pages/PasswordSuccess";
 import SavedAddresses from "./pages/SavedAddresses";
 import TrackOrder from "./pages/TrackOrder";
 import Admin from "./pages/Admin";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Terms from "./pages/Terms";
+import LegalDocument from "./pages/LegalDocument";
 
 const queryClient = new QueryClient();
 
@@ -225,11 +229,14 @@ export default function App() {
               <BrowserRouter>
                 <AppSwipeWrapper>
                   <Routes>
-                    <Route path="/" element={<Login />} />
+                    <Route path="/" element={<Navigate to="/home" replace />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/signup" element={<Signup />} />
                     <Route path="/verify-signup" element={<VerifySignup />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/verify-reset-otp" element={<VerifyResetOTP />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/password-reset-success" element={<PasswordSuccess />} />
 
                     <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
                     <Route path="/pickles" element={<ProtectedRoute><CategoryPage /></ProtectedRoute>} />
@@ -245,6 +252,7 @@ export default function App() {
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
                     <Route path="/privacy" element={<PrivacyPolicy />} />
                     <Route path="/terms" element={<Terms />} />
+                    <Route path="/legal/:policy" element={<ProtectedRoute><LegalDocument /></ProtectedRoute>} />
                     <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
                     <Route path="/track" element={<ProtectedRoute><TrackOrder /></ProtectedRoute>} />
                     <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
-import { apiJson } from "@/lib/api";
+import { resendSignupOtp, verifySignupOtp } from "@/lib/signupApi";
 
 interface SignupVerifyResponse {
   user?: Record<string, unknown>;
@@ -69,14 +69,11 @@ export default function VerifySignup() {
 
     try {
       setResending(true);
-      await apiJson("/auth/signup/resend-otp", {
-        method: "POST",
-        body: JSON.stringify({
-          name: signupDetails.name,
-          email,
-          phone: signupDetails.phone,
-          password: signupDetails.password,
-        }),
+      await resendSignupOtp({
+        name: signupDetails.name,
+        email,
+        phone: signupDetails.phone,
+        password: signupDetails.password,
       });
       setOtpDigits(["", "", "", "", "", ""]);
       setSeconds(600);
@@ -130,16 +127,12 @@ export default function VerifySignup() {
         throw new Error("Signup details expired. Please start registration again.");
       }
 
-      const verifyData = await apiJson<SignupVerifyResponse>("/auth/signup/verify-otp", {
-        method: "POST",
-        body: JSON.stringify({
-          name: signupDetails.name,
-          email,
-          phone: signupDetails.phone,
-          password: signupDetails.password,
-          otp,
-        }),
-      });
+      const verifyData = await verifySignupOtp({
+        name: signupDetails.name,
+        email,
+        phone: signupDetails.phone,
+        password: signupDetails.password,
+      }, otp) as SignupVerifyResponse;
 
       const hasSession = Capacitor.isNativePlatform()
         ? Boolean(verifyData.access_token)
