@@ -66,19 +66,29 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
-    // Create the dedicated order channel before the customer enables FCM.
+    // Create channels whose IDs match the FCM AndroidConfig channel_id values.
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
-    void PushNotifications.createChannel({
-      id: "order_updates",
-      name: "Order Updates",
-      description: "Order placement, payment and delivery tracking updates",
-      importance: 4,
-      visibility: 0,
-      vibration: true,
-      lights: true,
-      lightColor: "#39764d",
-    }).catch((error) => {
-      console.warn("Unable to create order notification channel:", error);
+    void Promise.all([
+      PushNotifications.createChannel({
+        id: "order_updates",
+        name: "Order Updates",
+        description: "Order placement, payment and delivery tracking updates",
+        importance: 4,
+        visibility: 0,
+        vibration: true,
+        lights: true,
+        lightColor: "#39764d",
+      }),
+      PushNotifications.createChannel({
+        id: "marketing_updates",
+        name: "Offers and Announcements",
+        description: "Promotional offers and Amma Home Foods announcements",
+        importance: 3,
+        visibility: 0,
+        vibration: true,
+      }),
+    ]).catch((error) => {
+      console.warn("Unable to create Android notification channels:", error);
     });
   }, []);
 
@@ -174,6 +184,8 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
           title: notification.title || "Amma Home Foods update",
           description: notification.body || "Your order has a new update.",
         });
+        // Keep the in-app notification inbox synchronized while the app is open.
+        window.dispatchEvent(new Event("ahf:notifications-updated"));
       }).then((sub) => {
         pushReceivedListener = sub;
       });
@@ -182,7 +194,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
         const type = String(notification.data?.type || "");
         if (type === "order_status") {
           navigate("/notifications");
-        } else if (type === "marketing_campaign") {
+        } else if (type === "marketing_campaign" || type === "custom_marketing") {
           navigate("/home");
         }
       }).then((sub) => {
