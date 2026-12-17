@@ -508,25 +508,15 @@ const Footer = () => {
 
             <span>•</span>
 
-            <a
-              href="https://www.ammahomepickles.in/legal/Cancellation-and-Refund-Policy.pdf"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#e5c469]"
-            >
+            <Link to="/refund-policy" className="hover:text-[#e5c469]">
               Refund Policy
-            </a>
+            </Link>
 
             <span>•</span>
 
-            <a
-              href="https://www.ammahomepickles.in/legal/Shipping-and-Delivery-Policy.pdf"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#e5c469]"
-            >
+            <Link to="/shipping-policy" className="hover:text-[#e5c469]">
               Shipping Policy
-            </a>
+            </Link>
           </div>
 
           <button

@@ -54,6 +54,25 @@ public class NotificationBridgePlugin extends Plugin {
         }
     }
 
+
+    @PluginMethod
+    public void shareApp(PluginCall call) {
+        String title = call.getString("title", "Amma Home Foods");
+        String text = call.getString("text", "Discover Amma Home Foods.");
+        String url = call.getString("url", "https://www.ammahomepickles.in");
+        try {
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType("text/plain");
+            sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, text + "\\n" + url);
+            Intent chooser = Intent.createChooser(sendIntent, "Share Amma Home Foods");
+            getActivity().startActivity(chooser);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to open Android share menu.", error);
+        }
+    }
+
     @PluginMethod
     public void showNotification(PluginCall call) {
         String title = call.getString("title", "Amma Home Foods");

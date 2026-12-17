@@ -1,8 +1,9 @@
 ﻿import { useEffect, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import { PushNotifications } from "@capacitor/push-notifications";
 
-const NotificationBridge = registerPlugin<{ openNotificationSettings(): Promise<void> }>("NotificationBridge");
+const NotificationBridge = registerPlugin<{ openNotificationSettings(): Promise<void>; shareApp(options: { title: string; text: string; url: string }): Promise<void> }>("NotificationBridge");
 import { apiJson } from "@/lib/api";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -10,11 +11,14 @@ import {
   Bell,
   ChevronRight,
   FileText,
+  Info,
   LogOut,
   Mail,
   MapPin,
   Phone,
   Shield,
+  Share2,
+  Smartphone,
   ShoppingBag,
   Sparkles,
   User,
@@ -40,6 +44,15 @@ export default function Profile() {
   const [pushState, setPushState] = useState("");
   const [androidPushEnabled, setAndroidPushEnabled] = useState(false);
   const [marketingPushOptIn, setMarketingPushOptIn] = useState(false);
+  const [appVersion, setAppVersion] = useState("1.7 (11)");
+
+  useEffect(() => {
+    let active = true;
+    void App.getInfo().then((info) => {
+      if (active) setAppVersion(`${info.version} (${info.build})`);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -292,6 +305,31 @@ export default function Profile() {
       sub: "Customer terms and conditions",
       path: "/terms",
     },
+    {
+      icon: FileText,
+      label: "Refund & Cancellation Policy",
+      sub: "Refund eligibility and cancellation information",
+      path: "/refund-policy",
+    },
+    {
+      icon: FileText,
+      label: "Shipping & Delivery Policy",
+      sub: "Delivery timelines and shipping information",
+      path: "/shipping-policy",
+    },
+    {
+      icon: Info,
+      label: "About Amma Home Foods",
+      sub: "Our story and customer information",
+      path: "/about",
+    },
+    {
+      icon: Share2,
+      label: "Share App",
+      sub: "Share Amma Home Foods with friends and family",
+      path: "__share__",
+    },
+
 
     ...(isAllowedAdmin
       ? [
@@ -524,11 +562,24 @@ export default function Profile() {
                     scale: 0.985,
                   }}
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      item.path
-                    )
-                  }
+                  onClick={() => {
+                    if (item.path === "__share__") {
+                      const title = "Amma Home Foods";
+                      const message = "Discover authentic homemade pickles and traditional snacks from Amma Home Foods.";
+                      const url = "https://www.ammahomepickles.in";
+                      if (Capacitor.isNativePlatform()) {
+                        void NotificationBridge.shareApp({ title, text: message, url }).catch(() => {
+                          toast({ title: "Unable to open the share menu", variant: "destructive" });
+                        });
+                      } else if (navigator.share) {
+                        void navigator.share({ title, text: message + " " + url }).catch(() => undefined);
+                      } else {
+                        void navigator.clipboard.writeText(message + " " + url).then(() => toast({ title: "Store link copied" })).catch(() => toast({ title: "Unable to copy the store link", variant: "destructive" }));
+                      }
+                      return;
+                    }
+                    navigate(item.path);
+                  }}
                   className={`flex w-full items-center gap-3 rounded-[1.5rem] border p-4 text-left shadow-[0_12px_35px_rgba(38,72,50,0.06)] ${
                     isAdminItem
                       ? "border-[#e8d7a4] bg-gradient-to-r from-[#fffaf0] to-[#f7f3e8]"
@@ -589,9 +640,14 @@ export default function Profile() {
           Logout
         </button>
 
-        <p className="mt-5 text-center text-[9px] text-[#98a099]">
-          Amma Home Foods • Secure customer account
-        </p>
+        <section className="mt-5 rounded-2xl border border-[#e7e9df] bg-white/80 px-4 py-3 text-center">
+          <div className="flex items-center justify-center gap-2 text-[#536159]">
+            <Smartphone className="h-4 w-4" />
+            <span className="text-xs font-semibold">Amma Home Foods App</span>
+          </div>
+          <p className="mt-1 text-[11px] text-[#858f88]">Version {appVersion}</p>
+          <p className="mt-1 text-[9px] text-[#98a099]">© {new Date().getFullYear()} Amma Home Foods</p>
+        </section>
       </main>
 
       <BottomNav />
