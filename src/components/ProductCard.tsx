@@ -124,7 +124,7 @@ export default function ProductCard({
             <button
               type="button"
               onClick={() => addToCart(product, variant)}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-[#1f5b3a] px-3 text-[10px] font-bold text-white shadow-[0_8px_20px_rgba(31,91,58,0.20)] active:scale-95"
+              className="premium-press flex h-10 items-center gap-1.5 rounded-xl bg-[#1f5b3a] px-3 text-[10px] font-bold text-white shadow-[0_8px_20px_rgba(31,91,58,0.20)]"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               ADD
