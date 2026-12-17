@@ -99,7 +99,7 @@ async def stats(admin: dict = Depends(get_admin_user)):
                 if raw_value[:10] == today.isoformat():
                     order_day = today
         if order_day == today:
-            today_count += 1: today_count += 1
+            today_count += 1
     status_counts = {}
     async for row in db.orders.aggregate([{"$group": {"_id": "$status", "count": {"$sum": 1}}}]): status_counts[str(row.get("_id") or "unknown")] = int(row["count"])
     return {"total_orders": total_orders, "today_orders": today_count, "orders_today": today_count, "total_users": total_users, "total_products": total_products, "total_revenue": total_revenue, "pending_cod": pending_cod, "paid_orders": await db.orders.count_documents({"payment_status": {"$in": ["paid", "Paid"]}}), "failed_payments": await db.orders.count_documents({"payment_status": {"$in": ["failed", "Failed"]}}), **status_counts, "status_counts": status_counts, "database": "connected"}
