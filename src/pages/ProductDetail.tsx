@@ -82,7 +82,7 @@ useEffect(() => {
 
   if (loading) {
   return (
-    <div className="min-h-screen bg-[#fffaf4] flex flex-col items-center justify-center">
+    <div className="premium-page min-h-screen bg-[#fffaf4] flex flex-col items-center justify-center">
       <div className="h-11 w-11 rounded-full border-4 border-[#ead7c3] border-t-[#8b4a26] animate-spin" />
 
       <p className="mt-4 text-sm font-semibold text-[#75513d]">

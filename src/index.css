@@ -235,3 +235,143 @@
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
   animation: shimmer 3.2s ease-in-out infinite;
 }
+
+
+/* Amma Home Foods — premium commerce motion layer */
+:root {
+  color-scheme: light;
+  --ahf-ink: #20372a;
+  --ahf-forest: #174b32;
+  --ahf-forest-deep: #103b28;
+  --ahf-sage: #eaf1e9;
+  --ahf-cream: #f8f7f1;
+  --ahf-gold: #d7b45f;
+  --ahf-muted: #78847b;
+  --ahf-line: rgba(32, 55, 42, .09);
+  --ahf-shadow-soft: 0 12px 34px rgba(23, 59, 39, .075);
+  --ahf-shadow-float: 0 20px 55px rgba(16, 59, 40, .16);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--ahf-cream);
+  color: var(--ahf-ink);
+  letter-spacing: -.012em;
+}
+
+button, a, input, textarea, select {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease,
+    transform 220ms cubic-bezier(.2,.8,.2,1),
+    opacity 180ms ease;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible,
+textarea:focus-visible, select:focus-visible {
+  outline: 3px solid rgba(215, 180, 95, .55);
+  outline-offset: 3px;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+.premium-page {
+  animation: ahf-page-in 420ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.premium-card {
+  border: 1px solid var(--ahf-line);
+  border-radius: 24px;
+  background: rgba(255,255,255,.96);
+  box-shadow: var(--ahf-shadow-soft);
+  transition: transform 240ms cubic-bezier(.2,.8,.2,1), box-shadow 240ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .premium-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--ahf-shadow-float);
+  }
+}
+
+.premium-sheet {
+  transform-origin: bottom center;
+  animation: ahf-sheet-in 420ms cubic-bezier(.18,.9,.25,1) both;
+}
+
+.premium-backdrop {
+  animation: ahf-backdrop-in 220ms ease both;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.premium-press {
+  transform: translateZ(0);
+  transition: transform 180ms cubic-bezier(.2,.8,.2,1), filter 180ms ease;
+}
+.premium-press:active {
+  transform: scale(.965);
+  filter: brightness(.98);
+}
+
+.premium-image {
+  overflow: hidden;
+  background: #edf1e9;
+}
+.premium-image img {
+  transition: transform 650ms cubic-bezier(.2,.7,.2,1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .premium-image:hover img { transform: scale(1.045); }
+}
+
+.premium-nav {
+  box-shadow: 0 -8px 34px rgba(21, 57, 38, .09), 0 12px 34px rgba(21, 57, 38, .10);
+  border: 1px solid rgba(255,255,255,.88);
+  background: rgba(255,255,255,.91);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.premium-input {
+  min-height: 48px;
+  border: 1px solid rgba(32,55,42,.13);
+  border-radius: 15px;
+  background: #fff;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.premium-input:focus {
+  border-color: rgba(31,91,58,.55);
+  box-shadow: 0 0 0 4px rgba(31,91,58,.09);
+  outline: none;
+}
+
+@keyframes ahf-page-in {
+  from { opacity: 0; transform: translate3d(0, 9px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ahf-sheet-in {
+  from { opacity: 0; transform: translate3d(0, 24px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ahf-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

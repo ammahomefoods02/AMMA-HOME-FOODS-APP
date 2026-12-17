@@ -137,7 +137,7 @@ export default function Orders() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+    <div className="premium-page min-h-screen bg-[#f8f7f1] pb-28">
       {/* PREMIUM HEADER */}
       <header className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-6 pt-3">
         <div className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-[#e3c36f]/15 blur-2xl" />

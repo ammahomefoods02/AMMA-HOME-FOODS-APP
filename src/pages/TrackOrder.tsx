@@ -368,7 +368,7 @@ export default function TrackOrder() {
 
 
   return (
-    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+    <div className="premium-page min-h-screen bg-[#f8f7f1] pb-28">
       <header className="gradient-brand safe-top rounded-b-[2rem] px-4 pb-7 pt-3">
         <div className="flex items-center gap-3">
           <motion.button
