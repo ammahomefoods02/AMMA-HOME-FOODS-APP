@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -18,6 +20,8 @@ import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError, apiJson } from "@/lib/api";
+
+const NotificationBridge = registerPlugin<{ openAppSettings(): Promise<void> }>("NotificationBridge");
 
 type Address = {
   _id?: string;
@@ -100,34 +104,41 @@ export default function SavedAddresses() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const useCurrentLocation = () => {
-    if (!navigator.geolocation) {
+  const useCurrentLocation = async () => {
+    try {
+      if (Capacitor.isNativePlatform()) {
+        let permission = await Geolocation.checkPermissions();
+        if (permission.location !== "granted") {
+          if (permission.location === "prompt" || permission.location === "prompt-with-rationale") {
+            permission = await Geolocation.requestPermissions();
+          }
+          if (permission.location !== "granted") {
+            toast({
+              title: "Location permission is required for current-location address",
+              description: "You can still enter your delivery address manually.",
+              variant: "destructive",
+            });
+            await NotificationBridge.openAppSettings();
+            return;
+          }
+        }
+        const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        setForm((prev) => ({ ...prev, lat: position.coords.latitude, lng: position.coords.longitude }));
+      } else {
+        if (!navigator.geolocation) throw new Error("Location is not supported by this browser.");
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000 });
+        });
+        setForm((prev) => ({ ...prev, lat: position.coords.latitude, lng: position.coords.longitude }));
+      }
+      toast({ title: "Location captured" });
+    } catch (error) {
       toast({
-        title: "Location not supported",
+        title: error instanceof Error ? error.message : "Unable to get your current location.",
+        description: "You can still enter your delivery address manually.",
         variant: "destructive",
       });
-      return;
     }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm((prev) => ({
-          ...prev,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        }));
-
-        toast({
-          title: "Location captured",
-        });
-      },
-      () => {
-        toast({
-          title: "Location permission denied",
-          variant: "destructive",
-        });
-      }
-    );
   };
 
   const saveAddress = async () => {
