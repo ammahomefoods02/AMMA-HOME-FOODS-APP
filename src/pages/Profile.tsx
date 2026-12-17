@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+
+const NotificationBridge = registerPlugin<{ openNotificationSettings(): Promise<void> }>("NotificationBridge");
 import { apiJson } from "@/lib/api";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -94,11 +96,13 @@ export default function Profile() {
     }
     try {
       let permission = await PushNotifications.checkPermissions();
-      if (permission.receive !== "granted") {
+      if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
         permission = await PushNotifications.requestPermissions();
       }
       if (permission.receive !== "granted") {
-        throw new Error("Notification permission was not granted. You can enable it in Android app settings.");
+        setPushState("Android has blocked notifications. Open app notification settings and allow them to continue.");
+        await NotificationBridge.openNotificationSettings();
+        return;
       }
       localStorage.setItem("android_push_pending_preferences", JSON.stringify({
         order_updates_opt_in: true,
@@ -132,21 +136,30 @@ export default function Profile() {
   };
 
   const updateMarketingPushPreference = async (checked: boolean) => {
+    const previous = marketingPushOptIn;
     setMarketingPushOptIn(checked);
-    const token = localStorage.getItem("android_fcm_token");
-    if (!token || !Capacitor.isNativePlatform()) return;
     try {
-      await apiJson("/push/android/register", {
-        method: "POST",
-        body: JSON.stringify({
-          token,
-          order_updates_opt_in: true,
-          marketing_opt_in: checked,
-        }),
+      // Keep the account-level marketing consent and this device's push consent aligned.
+      // Admin campaign delivery checks both before sending promotional notifications.
+      await apiJson("/auth/marketing-consent", {
+        method: "PUT",
+        body: JSON.stringify({ marketing_opt_in: checked }),
       });
       localStorage.setItem("android_fcm_marketing_opt_in", String(checked));
-      setPushState("Notification preferences updated.");
+      const token = localStorage.getItem("android_fcm_token");
+      if (token && Capacitor.isNativePlatform()) {
+        await apiJson("/push/android/register", {
+          method: "POST",
+          body: JSON.stringify({
+            token,
+            order_updates_opt_in: true,
+            marketing_opt_in: checked,
+          }),
+        });
+      }
+      setPushState("Promotional notification preferences updated.");
     } catch (error) {
+      setMarketingPushOptIn(previous);
       setPushState(error instanceof Error ? error.message : "Unable to update notification preferences.");
     }
   };
@@ -431,7 +444,7 @@ export default function Profile() {
                 onChange={(event) => void updateMarketingPushPreference(event.target.checked)}
                 className="mt-1"
               />
-              Also receive promotional offers and festival updates.
+              I agree to receive promotional offers and festival updates from Amma Home Foods. You can turn this off anytime.
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
               <button

@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RazorpayNativePlugin.class);
         registerPlugin(SecureTokenPlugin.class);
+        registerPlugin(NotificationBridgePlugin.class);
         super.onCreate(savedInstanceState);
     }
 
