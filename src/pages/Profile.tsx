@@ -344,7 +344,7 @@ export default function Profile() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8f7f1] pb-28">
+    <div className="premium-page min-h-screen bg-[#f8f7f1] pb-28">
       {/* PROFILE HERO */}
       <section className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-7 pt-4">
         <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[#e5c66f]/15 blur-2xl" />
