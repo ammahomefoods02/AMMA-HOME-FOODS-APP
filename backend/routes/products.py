@@ -63,6 +63,16 @@ async def list_products(category: str | None = None):
     return products
 
 
+@router.get("/new-arrivals")
+async def list_new_arrivals(limit: int = 8):
+    safe_limit = min(max(int(limit or 8), 1), 12)
+    products = []
+    cursor = db.products.find({"is_active": True}).sort([("created_at", -1), ("_id", -1)]).limit(safe_limit)
+    async for product in cursor:
+        products.append(serialize_product(product))
+    return products
+
+
 # ---------------------------------------------------------
 # PUBLIC — GET ONE PRODUCT
 # ---------------------------------------------------------
