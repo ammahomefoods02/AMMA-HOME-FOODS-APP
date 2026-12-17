@@ -5,11 +5,12 @@ import {
   Search, Truck, ChevronRight, MapPinned, Mail, ShieldCheck, LogOut, LayoutDashboard,
   Boxes, Users, RefreshCw, ArrowRight, TrendingUp, ShoppingBag, IndianRupee, UsersRound,
   Clock3, CheckCircle2, Package, CircleAlert, CreditCard, Activity, Database,
-  MessagesSquare, ChevronDown, Sparkles, X
+  MessagesSquare, ChevronDown, Sparkles, X, Images
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
+import HomePromotionsAdmin from "@/components/HomePromotionsAdmin";
 import { formatISTDateTime } from "@/lib/dateTime";
 import "@/style.css";
 
@@ -347,6 +348,7 @@ function Admin() {
       items: [
         ["products", "Products", Boxes],
         ["delivery", "Delivery Settings", Truck],
+        ["home-content", "Home Content", Images],
       ],
     },
     {
