@@ -874,20 +874,21 @@ export default function Checkout() {
              * is incomplete. Never trust the client callback alone: ask our
              * backend to inspect Razorpay's captured-payment records.
              */
-            const recovered = await reconcilePayment(String(data.id));
-            if (recovered) {
-              completeOrderSuccess(data);
+            const code = String((error as { code?: unknown })?.code || "");
+            if (code === "PAYMENT_CANCELLED") {
+              // Do not run the long retry loop for an explicit customer cancellation.
+              // Check once for a captured payment before clearing local recovery state.
+              const paidAfterExit = await reconcilePaymentOnce(String(data.id));
+              if (paidAfterExit) {
+                completeOrderSuccess(data);
+              } else {
+                localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
+                alert("Payment cancelled. No online payment was confirmed. You can now choose Cash on Delivery or try Pay Online again.");
+              }
             } else {
-              const code = String((error as { code?: unknown })?.code || "");
-              if (code === "PAYMENT_CANCELLED") {
-                // Check once for a captured payment before clearing local recovery state.
-                const paidAfterExit = await reconcilePaymentOnce(String(data.id));
-                if (paidAfterExit) {
-                  completeOrderSuccess(data);
-                } else {
-                  localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
-                  alert("Payment cancelled. No online payment was confirmed. You can now choose Cash on Delivery or try Pay Online again.");
-                }
+              const recovered = await reconcilePayment(String(data.id));
+              if (recovered) {
+                completeOrderSuccess(data);
               } else {
                 alert("We could not confirm the payment yet. Your order is saved as pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
               }
