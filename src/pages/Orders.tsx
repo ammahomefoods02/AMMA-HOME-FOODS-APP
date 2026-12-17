@@ -17,6 +17,7 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
+import { formatISTDateTime } from "@/lib/dateTime";
 
 const statusConfig = {
   pending: {
@@ -258,18 +259,7 @@ export default function Orders() {
 
               const totalAmount = Number(order.total_amount ?? 0);
 
-              const orderDate = order.created_at
-                ? new Date(order.created_at)
-                : null;
-
-              const formattedDate =
-                orderDate && !Number.isNaN(orderDate.getTime())
-                  ? orderDate.toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "";
+              const formattedDate = formatISTDateTime(order.created_at, "—");
 
               return (
                 <motion.article
@@ -389,7 +379,7 @@ export default function Orders() {
                           Date
                         </p>
                         <p className="mt-1 text-xs font-semibold text-[#31453a]">
-                          {formattedDate || "—"}
+                          {formattedDate}
                         </p>
                       </div>
                     </div>
