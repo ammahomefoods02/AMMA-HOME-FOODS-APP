@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
-import { apiJson } from "@/lib/api";
+import { requestSignupOtp } from "@/lib/signupApi";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -50,15 +50,11 @@ export default function Signup() {
     setLoading(true);
 
     try {
-      await apiJson("/auth/signup/request-otp", {
-        method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          password,
-          marketing_opt_in: false,
-        }),
+      await requestSignupOtp({
+        name,
+        email,
+        phone,
+        password,
       });
 
       toast({
