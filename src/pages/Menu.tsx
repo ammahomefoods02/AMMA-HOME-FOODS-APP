@@ -13,7 +13,6 @@ import type { Product } from "@/data/products";
 import { getProducts } from "@/services/productsApi";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
-import Footer from "@/components/Footer";
 
 export default function Menu() {
   const navigate = useNavigate();
@@ -206,7 +205,6 @@ useEffect(() => {
         </div>
       </motion.section>
 
-      <Footer />
       <BottomNav />
     </div>
   );
