@@ -27,7 +27,7 @@ export default function BottomNav() {
       aria-label="Main navigation"
       className="safe-bottom fixed inset-x-0 bottom-0 z-[70] px-3 pt-2"
     >
-      <div className="mx-auto max-w-md rounded-[1.7rem] border border-white/90 bg-white/95 px-2 py-2 shadow-[0_12px_38px_rgba(27,64,42,0.18)] backdrop-blur-2xl">
+      <div className="premium-nav mx-auto max-w-md rounded-[1.7rem] px-2 py-2">
         <div className="flex items-center justify-around">
           {navItems.map(({ icon: Icon, label, path }) => {
             const active =
@@ -45,7 +45,7 @@ export default function BottomNav() {
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
                 onClick={() => navigate(path)}
-                className={`relative flex min-w-[54px] flex-col items-center justify-center transition-transform duration-150 active:scale-95 ${
+                className={`premium-press relative flex min-w-[54px] flex-col items-center justify-center transition-transform duration-150 ${
                   isSearch ? "-mt-4" : "py-1"
                 }`}
               >
