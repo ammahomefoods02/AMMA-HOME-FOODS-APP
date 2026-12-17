@@ -10,6 +10,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
+import { formatISTDateTime } from "@/lib/dateTime";
 import "@/style.css";
 
 type Product = Record<string, any>;
@@ -21,7 +22,7 @@ const apiBlob = async (path: string, options: RequestInit = {}): Promise<Blob> =
   return r.blob();
 };
 const formatINR = (v: any) => `\u20B9${Number(v || 0).toLocaleString("en-IN")}`;
-const formatIST = (v: any) => { if (!v) return "\u2014"; const d = new Date(v); return Number.isNaN(d.getTime()) ? "\u2014" : d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }); };
+const formatIST = (v: any) => formatISTDateTime(v, "\u2014");
 
 function AdminCollectionView({
   title,
