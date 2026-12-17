@@ -50,13 +50,14 @@ export default function Signup() {
     setLoading(true);
 
     try {
-      await apiJson("/auth/send-signup-otp", {
+      await apiJson("/auth/signup/request-otp", {
         method: "POST",
         body: JSON.stringify({
-          full_name: name.trim(),
+          name: name.trim(),
           email: email.trim(),
           phone: phone.trim(),
           password,
+          marketing_opt_in: false,
         }),
       });
 
