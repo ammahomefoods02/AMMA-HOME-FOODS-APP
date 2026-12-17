@@ -47,7 +47,7 @@ public class RazorpayNativePlugin extends Plugin {
             if (tone != null) {
                 try { tone.release(); } catch (Exception ignored) {}
             }
-            call.reject("Unable to play order confirmation sound.", exception);
+            call.reject("Unable to play order confirmation sound.", "SOUND_ERROR", exception);
         }
     }
 
