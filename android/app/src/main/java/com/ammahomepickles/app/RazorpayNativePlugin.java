@@ -18,6 +18,40 @@ public class RazorpayNativePlugin extends Plugin {
     private String pendingOrderId;
 
     @PluginMethod
+    public void playSuccessSound(PluginCall call) {
+        android.media.ToneGenerator tone = null;
+        try {
+            tone = new android.media.ToneGenerator(
+                android.media.AudioManager.STREAM_NOTIFICATION,
+                85
+            );
+            boolean started = tone.startTone(
+                android.media.ToneGenerator.TONE_PROP_ACK,
+                420
+            );
+            if (!started) {
+                tone.release();
+                call.reject("Unable to play order confirmation sound.");
+                return;
+            }
+            final android.media.ToneGenerator activeTone = tone;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    activeTone.release();
+                } catch (Exception ignored) {
+                    // The short confirmation tone has already finished.
+                }
+            }, 550);
+            call.resolve();
+        } catch (Exception exception) {
+            if (tone != null) {
+                try { tone.release(); } catch (Exception ignored) {}
+            }
+            call.reject("Unable to play order confirmation sound.", exception);
+        }
+    }
+
+    @PluginMethod
     public synchronized void open(PluginCall call) {
         if (pendingCall != null) {
             call.reject("Another payment is already in progress.");
