@@ -105,7 +105,7 @@ public class NotificationBridgePlugin extends Plugin {
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(channelId.equals("order_updates")
+                .setPriority((channelId.equals("order_updates") || channelId.equals("marketing_updates_v2"))
                     ? NotificationCompat.PRIORITY_HIGH
                     : NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)

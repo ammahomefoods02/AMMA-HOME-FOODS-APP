@@ -96,10 +96,10 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
         lightColor: "#39764d",
       }),
       PushNotifications.createChannel({
-        id: "marketing_updates",
+        id: "marketing_updates_v2",
         name: "Offers and Announcements",
         description: "Promotional offers and Amma Home Foods announcements",
-        importance: 3,
+        importance: 4,
         visibility: 0,
         vibration: true,
       }),
