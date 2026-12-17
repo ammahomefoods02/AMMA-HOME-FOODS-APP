@@ -101,7 +101,7 @@ public class NotificationBridgePlugin extends Plugin {
             );
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(getContext(), channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_amma_home_foods)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
