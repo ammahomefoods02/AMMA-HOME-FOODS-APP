@@ -1653,7 +1653,7 @@ function OrderRow({
           {o.customer_name} · {o.email} · {o.phone || "No phone"}
         </small>
         <small>
-          {o.created_at ? formatIST(o.created_at) : ""}
+          Placed: {o.created_at ? formatIST(o.created_at) : "—"}
         </small>
       </div>
       <span>{formatINR(Number(o.total || 0))}</span>
@@ -1751,6 +1751,14 @@ function OrderDrawer({
         <span className={`status ${full.status}`}>
           {String(full.status).replaceAll("_", " ")}
         </span>
+        <section>
+          <h3>Order Timeline</h3>
+          <p>
+            Placed: {full.created_at ? formatIST(full.created_at) : "—"}
+            <br />
+            Last updated: {full.updated_at ? formatIST(full.updated_at) : "—"}
+          </p>
+        </section>
         <section>
           <h3>Customer Account</h3>
           <p>
