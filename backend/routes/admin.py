@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Body
@@ -75,11 +76,30 @@ async def stats(admin: dict = Depends(get_admin_user)):
     total_revenue = float(revenue_rows[0]["total"]) if revenue_rows else 0.0
     cod_rows = await db.orders.aggregate([{"$match": {"payment_method": "cod", "payment_status": {"$ne": "paid"}}}, {"$group": {"_id": None, "total": {"$sum": {"$convert": {"input": {"$ifNull": ["$total", "$total_amount"]}, "to": "double", "onError": 0, "onNull": 0}}}}}]).to_list(length=1)
     pending_cod = float(cod_rows[0]["total"]) if cod_rows else 0.0
-    today = datetime.now(timezone.utc).date(); today_count = 0
+    india_tz = ZoneInfo("Asia/Kolkata")
+    today = datetime.now(india_tz).date()
+    today_count = 0
     async for o in db.orders.find({}, {"created_at": 1, "createdAt": 1, "date": 1}):
         value = o.get("created_at") or o.get("createdAt") or o.get("date")
-        if isinstance(value, datetime) and value.astimezone(timezone.utc).date() == today: today_count += 1
-        elif value and str(value).startswith(today.isoformat()): today_count += 1
+        order_day = None
+        if isinstance(value, datetime):
+            # PyMongo's naive datetime values represent UTC.
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            order_day = value.astimezone(india_tz).date()
+        elif value:
+            raw_value = str(value).strip()
+            try:
+                parsed = datetime.fromisoformat(raw_value.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                order_day = parsed.astimezone(india_tz).date()
+            except (TypeError, ValueError):
+                # Legacy date-only strings may already represent the India date.
+                if raw_value[:10] == today.isoformat():
+                    order_day = today
+        if order_day == today:
+            today_count += 1: today_count += 1
     status_counts = {}
     async for row in db.orders.aggregate([{"$group": {"_id": "$status", "count": {"$sum": 1}}}]): status_counts[str(row.get("_id") or "unknown")] = int(row["count"])
     return {"total_orders": total_orders, "today_orders": today_count, "orders_today": today_count, "total_users": total_users, "total_products": total_products, "total_revenue": total_revenue, "pending_cod": pending_cod, "paid_orders": await db.orders.count_documents({"payment_status": {"$in": ["paid", "Paid"]}}), "failed_payments": await db.orders.count_documents({"payment_status": {"$in": ["failed", "Failed"]}}), **status_counts, "status_counts": status_counts, "database": "connected"}
