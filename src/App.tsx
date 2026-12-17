@@ -48,6 +48,7 @@ import Terms from "./pages/Terms";
 const queryClient = new QueryClient();
 type NotificationBridgePlugin = {
   openNotificationSettings(): Promise<void>;
+  openAppSettings(): Promise<void>;
   showNotification(options: { title: string; body: string; channelId: string; route: string }): Promise<void>;
 };
 const NotificationBridge = registerPlugin<NotificationBridgePlugin>("NotificationBridge");
