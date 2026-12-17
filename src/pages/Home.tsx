@@ -201,7 +201,7 @@ const categories = [
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f7f1] pb-32">
+    <div className="premium-page min-h-screen bg-[#f8f7f1] pb-32">
       {/* PREMIUM TOP */}
       <section className="gradient-brand safe-top relative overflow-hidden px-4 pb-7 pt-3">
         <div className="pointer-events-none absolute -right-12 -top-10 h-40 w-40 rounded-full bg-[#e5c66f]/15 blur-2xl" />
@@ -305,7 +305,7 @@ const categories = [
               <button
                 key={cat.id}
                 onClick={() => navigate(cat.path)}
-                className="group rounded-[1.6rem] border border-white bg-white/85 p-4 text-left shadow-[0_12px_35px_rgba(38,72,50,0.07)] active:scale-[0.98]"
+                className="premium-card premium-press group rounded-[1.6rem] p-4 text-left"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf2e8] text-[#2f6945]">
@@ -436,8 +436,8 @@ const categories = [
 
       {/* LOCATION SHEET */}
       {showLocationSheet && (
-        <div className="fixed inset-0 z-[90] flex items-end bg-black/35 px-3 backdrop-blur-[2px]">
-          <div className="animate-slide-up safe-bottom mb-2 w-full max-w-md rounded-[2rem] border border-white bg-[#fbfaf6] p-5 shadow-2xl">
+        <div className="premium-backdrop fixed inset-0 z-[90] flex items-end bg-black/35 px-3">
+          <div className="premium-sheet safe-bottom mb-2 w-full max-w-md rounded-[2rem] border border-white bg-[#fbfaf6] p-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b57d26]">
