@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
-import random
+import hashlib
+import hmac
 import uuid
 import secrets
 import re
@@ -29,14 +30,14 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^\d{6}$")
-    new_password: str = Field(min_length=6, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 class SendSignupOtpRequest(BaseModel):
     full_name: str
     email: EmailStr
     phone: str = Field(pattern=r"^[6-9]\d{9}$")
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
 
 
 class VerifySignupOtpRequest(BaseModel):
@@ -45,6 +46,13 @@ class VerifySignupOtpRequest(BaseModel):
 
 class UpdatePhoneRequest(BaseModel):
     phone: str = Field(pattern=r"^[6-9]\d{9}$")
+
+
+def _otp_digest(email: str, otp: str) -> str:
+    secret = str(settings.SECRET_KEY or "")
+    if len(secret) < 32:
+        raise RuntimeError("SECRET_KEY must be at least 32 characters to protect OTPs")
+    return hmac.new(secret.encode(), f"{email.lower()}:{otp}".encode(), hashlib.sha256).hexdigest()
 
 
 def _user_response(user: dict) -> dict:
@@ -147,29 +155,10 @@ async def logout(authorization: str | None = Header(None)):
     return {"message": "Signed out"}
 
 
-@router.post("/signup")
+@router.post("/signup", include_in_schema=False)
 @limiter.limit("5/minute")
 async def signup(request: Request, body: UserSignup):
-    email = body.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(400, "Email already registered")
-    password_hash = pwd.hash(body.password)
-    user = {
-        "name": body.full_name.strip(),
-        "full_name": body.full_name.strip(),
-        "email": email,
-        "phone": body.phone,
-        "password_hash": password_hash,
-        "password": password_hash,
-        "provider": "email",
-        "is_verified": True,
-        "email_verified": True,
-        "role": "customer",
-        "created_at": datetime.now(timezone.utc),
-    }
-    result = await db.users.insert_one(user); user["_id"] = result.inserted_id
-    send_email(email, "Welcome to Amma Home Foods", f"Hi {body.full_name},\n\nYour account has been created successfully.")
-    return {"access_token": _token_for(user), "user": _user_response(user)}
+    raise HTTPException(410, "Direct signup is disabled. Verify your email using /auth/send-signup-otp and /auth/verify-signup-otp.")
 
 
 @router.post("/login")
@@ -277,12 +266,12 @@ async def send_signup_otp(request: Request, body: SendSignupOtpRequest):
     email = body.email.lower()
     if await db.users.find_one({"email": email}):
         raise HTTPException(400, "Email already registered")
-    otp = str(random.randint(100000, 999999))
+    otp = f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(timezone.utc)
     await db.signup_otps.delete_many({"email": email})
     await db.signup_otps.insert_one({
         "full_name": body.full_name.strip(), "email": email, "phone": body.phone,
-        "password": pwd.hash(body.password), "otp": otp,
+        "password": pwd.hash(body.password), "otp_hash": _otp_digest(email, otp), "attempts": 0,
         "expires_at": now + timedelta(minutes=10), "used": False, "created_at": now,
     })
     send_email(email, "Verify your Amma Home Foods account", f"Your signup OTP is {otp}. It expires in 10 minutes.")
@@ -293,9 +282,20 @@ async def send_signup_otp(request: Request, body: SendSignupOtpRequest):
 @limiter.limit("5/minute")
 async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
     email = body.email.lower(); now = datetime.now(timezone.utc)
-    record = await db.signup_otps.find_one({"email": email, "otp": body.otp, "used": False})
-    if not record: raise HTTPException(400, "Invalid OTP")
-    if record["expires_at"] < now: raise HTTPException(400, "OTP expired")
+    record = await db.signup_otps.find_one({"email": email, "used": False, "expires_at": {"$gt": now}})
+    if not record:
+        raise HTTPException(400, "Invalid or expired OTP")
+    if int(record.get("attempts", 0)) >= 5:
+        raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
+    await db.signup_otps.update_one({"_id": record["_id"], "used": False}, {"$inc": {"attempts": 1}})
+    if not hmac.compare_digest(str(record.get("otp_hash", "")), _otp_digest(email, body.otp)):
+        raise HTTPException(400, "Invalid or expired OTP")
+    consumed = await db.signup_otps.find_one_and_update(
+        {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "otp_hash": _otp_digest(email, body.otp)},
+        {"$set": {"used": True, "consumed_at": now}},
+    )
+    if not consumed:
+        raise HTTPException(400, "OTP already used or expired")
     if await db.users.find_one({"email": email}): raise HTTPException(400, "Email already registered")
     user = {
         "name": record["full_name"],
@@ -311,7 +311,6 @@ async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
         "created_at": now,
     }
     result = await db.users.insert_one(user); user["_id"] = result.inserted_id
-    await db.signup_otps.update_one({"_id": record["_id"]}, {"$set": {"used": True}})
     send_email(email, "Welcome to Amma Home Foods", "Your account has been verified successfully.")
     return {"message": "Account verified and created", "access_token": _token_for(user), "user": _user_response(user)}
 
@@ -322,9 +321,9 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest):
     email = body.email.strip().lower(); user = await db.users.find_one({"email": email})
     if not user: raise HTTPException(404, "Email not registered")
     _require_customer(user)
-    otp = str(random.randint(100000, 999999)); now = datetime.now(timezone.utc)
+    otp = f"{secrets.randbelow(1_000_000):06d}"; now = datetime.now(timezone.utc)
     await db.password_otps.delete_many({"email": email})
-    await db.password_otps.insert_one({"email": email, "otp": otp, "expires_at": now + timedelta(minutes=10), "used": False, "created_at": now})
+    await db.password_otps.insert_one({"email": email, "otp_hash": _otp_digest(email, otp), "attempts": 0, "expires_at": now + timedelta(minutes=10), "used": False, "created_at": now})
     send_email(email, "Password Reset OTP - Amma Home Foods", f"Your password reset OTP is {otp}. It expires in 10 minutes.")
     return {"message": "Password reset OTP sent"}
 
@@ -333,9 +332,20 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest):
 @limiter.limit("5/minute")
 async def reset_password(request: Request, body: ResetPasswordRequest):
     email = body.email.lower(); now = datetime.now(timezone.utc)
-    record = await db.password_otps.find_one({"email": email, "otp": body.otp, "used": False})
-    if not record: raise HTTPException(400, "Invalid OTP")
-    if record["expires_at"] < now: raise HTTPException(400, "OTP expired")
+    record = await db.password_otps.find_one({"email": email, "used": False, "expires_at": {"$gt": now}})
+    if not record:
+        raise HTTPException(400, "Invalid or expired OTP")
+    if int(record.get("attempts", 0)) >= 5:
+        raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
+    await db.password_otps.update_one({"_id": record["_id"], "used": False}, {"$inc": {"attempts": 1}})
+    if not hmac.compare_digest(str(record.get("otp_hash", "")), _otp_digest(email, body.otp)):
+        raise HTTPException(400, "Invalid or expired OTP")
+    consumed = await db.password_otps.find_one_and_update(
+        {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "otp_hash": _otp_digest(email, body.otp)},
+        {"$set": {"used": True, "consumed_at": now}},
+    )
+    if not consumed:
+        raise HTTPException(400, "OTP already used or expired")
     account = await db.users.find_one({"email": email})
     if not account:
         raise HTTPException(400, "Invalid password reset request")
@@ -345,6 +355,5 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
         {"email": email},
         {"$set": {"password_hash": new_hash, "password": new_hash}},
     )
-    await db.password_otps.update_one({"_id": record["_id"]}, {"$set": {"used": True}})
     send_email(email, "Password changed - Amma Home Foods", "Your password has been changed successfully.")
     return {"message": "Password updated successfully"}
