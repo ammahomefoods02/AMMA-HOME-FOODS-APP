@@ -9,6 +9,7 @@ import {
   Clock,
   Package,
   RefreshCw,
+  Tag,
   Truck,
   WalletCards,
 } from "lucide-react";
@@ -28,6 +29,11 @@ interface CustomerNotification {
   message: string;
   created_at: string;
   read_at?: string | null;
+  type?: string;
+  campaign_id?: string;
+  image_url?: string;
+  cta_link?: string;
+  cta_text?: string;
 }
 
 interface NotificationResponse {
@@ -43,6 +49,7 @@ function statusLabel(status: string): string {
 }
 function statusIcon(status: string) {
   const value = status.toLowerCase();
+  if (value.includes("marketing")) return Tag;
   if (value.includes("payment")) return WalletCards;
   if (["shipped", "in_transit", "out_for_delivery"].includes(value)) return Truck;
   if (value === "delivered" || value === "payment_collected") return Check;
@@ -181,7 +188,7 @@ export default function Notifications() {
       <main className="px-4 pt-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <p className="text-xs text-[#7b857d]">
-            Order placement, payment and delivery updates
+            Order, payment, delivery and promotional updates
           </p>
           <div className="flex shrink-0 items-center gap-2">
             {unreadCount > 0 && (
@@ -230,7 +237,7 @@ export default function Notifications() {
             </div>
             <h2 className="mt-4 font-display text-xl font-bold text-[#293a30]">No notifications yet</h2>
             <p className="mt-2 max-w-xs text-sm leading-6 text-[#7b857d]">
-              Updates about your orders, payments and delivery tracking will appear here.
+              Order updates and promotional offers from Amma Home Foods will appear here.
             </p>
             <button
               type="button"
@@ -263,6 +270,9 @@ export default function Notifications() {
                         {isUnread && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#39764d]" aria-label="Unread" />}
                       </div>
                       <p className="mt-1 text-xs leading-5 text-[#657268]">{notification.message}</p>
+                      {notification.image_url && /^https:\/\//i.test(notification.image_url) && (
+                        <img src={notification.image_url} alt="Amma Home Foods offer" className="mt-3 aspect-[16/9] w-full rounded-xl object-cover" />
+                      )}
                       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#89938b]">
                         <span>{statusLabel(notification.status)}</span>
                         {notification.order_number && <span>Order {notification.order_number}</span>}
@@ -273,11 +283,25 @@ export default function Notifications() {
                           type="button"
                           onClick={() => {
                             void markRead(notification);
-                            navigate("/orders");
+                            const isMarketing = notification.type === "marketing_campaign" || notification.type === "custom_marketing" || notification.status === "marketing_campaign";
+                            if (!isMarketing) {
+                              navigate("/orders");
+                            } else if (notification.campaign_id) {
+                              navigate(`/campaign/${encodeURIComponent(notification.campaign_id)}`);
+                            } else {
+                              const params = new URLSearchParams({
+                                title: notification.title,
+                                body: notification.message,
+                                image: notification.image_url || "",
+                                cta: notification.cta_text || "Shop Amma Home Foods",
+                                url: notification.cta_link || "/home",
+                              });
+                              navigate(`/message?${params.toString()}`);
+                            }
                           }}
                           className="min-h-[38px] rounded-xl bg-[#1f5b3a] px-4 text-[10px] font-semibold text-white"
                         >
-                          View Orders
+                          {notification.type === "marketing_campaign" || notification.type === "custom_marketing" || notification.status === "marketing_campaign" ? "View offer" : "View Orders"}
                         </button>
                         {isUnread && (
                           <button
