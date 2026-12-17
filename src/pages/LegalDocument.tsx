@@ -1,37 +1,99 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 
-const DOCUMENTS: Record<string, { title: string; url: string; description: string }> = {
+const DOCUMENTS: Record<string, { title: string; pdfUrl: string; description: string }> = {
   terms: {
     title: "Terms & Conditions",
-    url: "https://www.ammahomepickles.in/terms?app=1",
+    pdfUrl: "https://www.ammahomepickles.in/legal/Terms-and-Conditions.pdf",
     description: "Terms governing orders, payments and use of Amma Home Foods services.",
   },
   privacy: {
     title: "Privacy Policy",
-    url: "https://www.ammahomepickles.in/privacy?app=1",
+    pdfUrl: "https://www.ammahomepickles.in/legal/Privacy-Policy.pdf",
     description: "How account, contact, order and payment-related information is handled.",
   },
   "refund-policy": {
     title: "Refund Policy",
-    url: "https://www.ammahomepickles.in/refund-policy?app=1",
-    description: "When a refund may be considered and how to contact customer support.",
+    pdfUrl: "https://www.ammahomepickles.in/legal/Cancellation-and-Refund-Policy.pdf",
+    description: "Refund requests and the existing returns and refund terms.",
   },
   "cancellation-policy": {
     title: "Cancellation Policy",
-    url: "https://www.ammahomepickles.in/cancellation-policy?app=1",
-    description: "How to request cancellation of an order.",
+    pdfUrl: "https://www.ammahomepickles.in/legal/Cancellation-and-Refund-Policy.pdf",
+    description: "Order cancellation requests and the existing cancellation and refund terms.",
   },
 };
 
 export default function LegalDocument() {
   const navigate = useNavigate();
   const { policy = "" } = useParams();
-  const document = useMemo(() => DOCUMENTS[policy], [policy]);
+  const documentInfo = useMemo(() => DOCUMENTS[policy], [policy]);
+  const pageContainerRef = useRef<HTMLDivElement>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  if (!document) {
+  useEffect(() => {
+    const container = pageContainerRef.current;
+    if (!container || !documentInfo) return;
+
+    let cancelled = false;
+    let loadingTask: { destroy: () => Promise<void> } | undefined;
+    container.replaceChildren();
+    setLoadState("loading");
+
+    const renderDocument = async () => {
+      try {
+        // PDF.js renders each official policy page as HTML canvas content in this screen.
+        const pdfJsModuleUrl = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+        const pdfjs = await import(/* @vite-ignore */ pdfJsModuleUrl);
+        pdfjs.GlobalWorkerOptions.workerSrc =
+          "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+        loadingTask = pdfjs.getDocument({ url: documentInfo.pdfUrl });
+        const pdf = await loadingTask.promise;
+        if (cancelled) return;
+
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        const availableWidth = Math.max(container.clientWidth - 24, 280);
+
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+          if (cancelled) return;
+          const page = await pdf.getPage(pageNumber);
+          const baseViewport = page.getViewport({ scale: 1 });
+          const scale = Math.min(availableWidth / baseViewport.width, 1.5);
+          const viewport = page.getViewport({ scale });
+          const canvas = window.document.createElement("canvas");
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Unable to prepare the document viewer.");
+
+          canvas.width = Math.floor(viewport.width * pixelRatio);
+          canvas.height = Math.floor(viewport.height * pixelRatio);
+          canvas.style.width = `${viewport.width}px`;
+          canvas.style.height = `${viewport.height}px`;
+          canvas.className = "mx-auto mb-4 block max-w-full rounded-lg bg-white shadow-sm";
+          context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+          container.appendChild(canvas);
+          await page.render({ canvasContext: context, viewport }).promise;
+        }
+
+        if (!cancelled) setLoadState("ready");
+      } catch {
+        if (!cancelled) setLoadState("error");
+      }
+    };
+
+    void renderDocument();
+
+    return () => {
+      cancelled = true;
+      if (loadingTask) void loadingTask.destroy();
+      container.replaceChildren();
+    };
+  }, [documentInfo, reloadKey]);
+
+  if (!documentInfo) {
     return (
       <div className="min-h-screen bg-[#f8f7f1] px-5 py-10 text-center text-[#293a30]">
         <p className="font-semibold">Document not found</p>
@@ -48,19 +110,27 @@ export default function LegalDocument() {
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#a77b31]">Amma Home Foods · Legal</p>
-          <h1 className="truncate font-display text-xl font-bold">{document.title}</h1>
+          <h1 className="truncate font-display text-xl font-bold">{documentInfo.title}</h1>
         </div>
         <ShieldCheck className="h-6 w-6 text-[#39764d]" />
       </header>
-      <main className="mx-auto mt-5 max-w-2xl overflow-hidden rounded-[1.8rem] border border-white/80 bg-white/65 shadow-[0_20px_60px_rgba(38,72,50,.12)] backdrop-blur-2xl">
-        <div className="border-b border-[#e7ece5] bg-white/50 px-5 py-4">
-          <p className="text-xs leading-5 text-[#6f7c72]">{document.description}</p>
-          <p className="mt-2 text-[10px] font-semibold text-[#39764d]">Official website document · Opens securely inside this app</p>
+
+      <main className="mx-auto mt-5 max-w-2xl rounded-[1.8rem] border border-white/80 bg-white/75 p-4 shadow-[0_20px_60px_rgba(38,72,50,.12)]">
+        <p className="mb-4 text-xs leading-5 text-[#6f7c72]">{documentInfo.description}</p>
+        {loadState === "loading" && (
+          <div className="py-12 text-center text-sm text-[#6f7c72]">Loading document…</div>
+        )}
+        {loadState === "error" && (
+          <div className="py-10 text-center">
+            <p className="text-sm font-semibold text-[#293a30]">Unable to display this document.</p>
+            <p className="mt-2 text-xs leading-5 text-[#7b857d]">Check your internet connection and try again.</p>
+            <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-4 rounded-xl bg-[#1f5b3a] px-5 py-3 text-xs font-semibold text-white">Try again</button>
+          </div>
+        )}
+        <div ref={pageContainerRef} className="max-h-[72dvh] space-y-4 overflow-y-auto rounded-xl bg-[#f1f3ef] p-3" aria-label={documentInfo.title}>
+          {loadState === "ready" && <p className="sr-only">Document loaded successfully.</p>}
         </div>
-        <iframe title={document.title} src={document.url} className="block h-[calc(100dvh-245px)] min-h-[480px] w-full bg-white" referrerPolicy="strict-origin-when-cross-origin" />
-        <a href={document.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 border-t border-[#e7ece5] px-5 py-3 text-xs font-semibold text-[#39764d]">
-          <ExternalLink className="h-3.5 w-3.5" /> Open public website version
-        </a>
+        {loadState === "ready" && <p className="mt-3 text-center text-[10px] text-[#858f88]">End of document</p>}
       </main>
       <BottomNav />
     </div>
