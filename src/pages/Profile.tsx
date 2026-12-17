@@ -6,11 +6,18 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
+  Ban,
+  Gift,
+  Info,
+  LockKeyhole,
   ChevronRight,
+  FileText,
   LogOut,
   Mail,
   MapPin,
   Phone,
+  RotateCcw,
+  Share2,
   Shield,
   ShoppingBag,
   Sparkles,
@@ -267,6 +274,31 @@ export default function Profile() {
       path: "/contact",
     },
 
+    {
+      icon: FileText,
+      label: "Terms & Conditions",
+      sub: "How orders and services work",
+      path: "/legal/terms",
+    },
+    {
+      icon: Shield,
+      label: "Privacy Policy",
+      sub: "How account and order data is handled",
+      path: "/legal/privacy",
+    },
+    {
+      icon: RotateCcw,
+      label: "Refund Policy",
+      sub: "Refund eligibility and process",
+      path: "/legal/refund-policy",
+    },
+    {
+      icon: Ban,
+      label: "Cancellation Policy",
+      sub: "Order cancellation rules",
+      path: "/legal/cancellation-policy",
+    },
+
     ...(isAllowedAdmin
       ? [
           {
@@ -415,7 +447,7 @@ export default function Profile() {
         )}
       </section>
 
-      <section className="mx-4 mt-4 rounded-[1.5rem] border border-white bg-white/90 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+      <section id="notification-preferences" className="mx-4 mt-4 rounded-[1.5rem] border border-white bg-white/90 p-4 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
         <div>
           <p className="text-sm font-bold text-[#293a30]">Android notifications</p>
           <p className="mt-1 text-xs leading-5 text-[#7b857d]">
@@ -550,17 +582,80 @@ export default function Profile() {
           )}
         </div>
 
+        <section className="mt-7">
+          <div className="mb-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">More from Amma Home Foods</p>
+            <h2 className="mt-1 font-display text-2xl font-bold text-[#293a30]">Other Information</h2>
+          </div>
+          <div className="overflow-hidden rounded-[1.5rem] border border-white bg-white/90 shadow-[0_12px_35px_rgba(38,72,50,0.06)]">
+            <button type="button" onClick={async () => {
+              const shareData = {
+                title: "Amma Home Foods",
+                text: "Discover authentic homemade pickles and traditional snacks from Amma Home Foods.",
+                url: "https://www.ammahomepickles.in",
+              };
+              try {
+                if (navigator.share) {
+                  await navigator.share(shareData);
+                } else if (navigator.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(shareData.url);
+                  toast({ title: "Website link copied", description: "Share it with friends and family." });
+                } else {
+                  toast({ title: "Sharing is unavailable on this device", description: shareData.url });
+                }
+              } catch (error) {
+                if (error instanceof Error && error.name !== "AbortError") {
+                  toast({ title: "Unable to share right now", description: "Please try again." });
+                }
+              }
+            }} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Share2 className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Share the app</span><span className="mt-1 block text-[10px] text-[#858f88]">Share Amma Home Foods with others</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+            <button type="button" onClick={() => window.open("https://www.ammahomepickles.in/#about", "_blank", "noopener,noreferrer")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Info className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">About us</span><span className="mt-1 block text-[10px] text-[#858f88]">Our story and quality promise</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+            <button type="button" onClick={() => window.open("https://seller.blinkit.com/", "_blank", "noopener,noreferrer")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Gift className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Sell on Blinkit</span><span className="mt-1 block text-[10px] text-[#858f88]">Visit the official seller portal</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+            <button type="button" onClick={() => navigate("/legal/privacy")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><LockKeyhole className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Account privacy</span><span className="mt-1 block text-[10px] text-[#858f88]">Privacy policy and data information</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+            <button type="button" onClick={() => {
+              const section = document.getElementById("notification-preferences");
+              section?.scrollIntoView({ behavior: "smooth", block: "center" });
+              if (!section) toast({ title: "Notification preferences", description: "Use your Android device settings to manage app notifications." });
+            }} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Bell className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Notification preferences</span><span className="mt-1 block text-[10px] text-[#858f88]">Manage order alerts and promotional updates</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+            <button type="button" onClick={() => toast({ title: "Beta program", description: "The Amma Home Foods beta program is not currently available." })} className="flex min-h-[68px] w-full items-center gap-3 px-4 text-left active:bg-[#f6f8f4]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Sparkles className="h-5 w-5" /></span>
+              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Manage beta program</span><span className="mt-1 block text-[10px] text-[#858f88]">Beta access is not currently available</span></span>
+              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
+            </button>
+          </div>
+        </section>
+
         <button
           type="button"
           onClick={async () => {
-            // Revoke the session and clear local auth before leaving this screen.
             await logout();
             navigate("/login", { replace: true });
           }}
-          className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-red-100 bg-red-50 text-sm font-semibold text-red-600"
+          className="mt-5 flex min-h-[58px] w-full items-center gap-3 rounded-[1.5rem] border border-[#eceeeb] bg-white/90 px-4 text-left text-sm font-semibold text-[#31453a] shadow-[0_12px_35px_rgba(38,72,50,0.06)] active:bg-[#f6f8f4]"
         >
-          <LogOut className="h-4 w-4" />
-          Logout
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#fceeee] text-[#b64b4b]"><LogOut className="h-5 w-5" /></span>
+          <span className="flex-1">Log out</span>
+          <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
         </button>
 
         <p className="mt-5 text-center text-[9px] text-[#98a099]">
