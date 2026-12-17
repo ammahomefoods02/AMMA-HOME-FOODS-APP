@@ -270,7 +270,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
           : type === "order_status" ? "/notifications"
           : type === "custom_marketing" ? `/message?${customMessageParams.toString()}`
           : targetPath.startsWith("/") && !targetPath.startsWith("//") ? targetPath : "/home";
-        const channelId = type === "order_status" ? "order_updates" : "marketing_updates";
+        const channelId = type === "order_status" ? "order_updates" : "marketing_updates_v2";
         toast({
           title: notification.title || "Amma Home Foods update",
           description: notification.body || "You have a new update.",
