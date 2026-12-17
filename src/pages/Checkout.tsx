@@ -68,6 +68,10 @@ interface RazorpayOptions {
     color: string;
   };
 
+  modal?: {
+    ondismiss?: () => void | Promise<void>;
+  };
+
   config?: {
     display?: {
       blocks?: Record<
@@ -229,6 +233,8 @@ export default function Checkout() {
    */
   const successAudioContextRef = useRef<AudioContext | null>(null);
   const successSoundPlayedRef = useRef(false);
+  // Keep app-resume recovery from competing with an active Razorpay checkout.
+  const razorpayFlowActiveRef = useRef(false);
 
   const primeSuccessAudio = () => {
     try {
@@ -362,7 +368,7 @@ export default function Checkout() {
     let appStateListener: { remove: () => Promise<void> } | undefined;
 
     const recoverPendingPayment = async () => {
-      if (recovering || !active || step === "success") return;
+      if (recovering || !active || step === "success" || razorpayFlowActiveRef.current) return;
       let pending: {
         orderId?: string;
         order?: CreateOrderResponse;
@@ -680,6 +686,19 @@ export default function Checkout() {
    * Razorpay callback is delayed, incomplete, or reports a callback error.
    * The backend independently checks captured payments with Razorpay.
    */
+  const reconcilePaymentOnce = async (orderId: string): Promise<boolean> => {
+    try {
+      const result = await apiJson<ReconcilePaymentResponse>(
+        `/orders/${encodeURIComponent(orderId)}/reconcile-payment`,
+        { method: "POST" },
+      );
+      return Boolean(result.verified && result.paid);
+    } catch (error) {
+      console.warn("Razorpay payment status check after dismissal failed:", error);
+      return false;
+    }
+  };
+
   const reconcilePayment = async (orderId: string): Promise<boolean> => {
     const retryDelays = [500, 1000, 1500, 2500, 4000, 6000, 8000];
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
@@ -829,6 +848,7 @@ export default function Checkout() {
             throw new Error("The server returned incomplete Razorpay order details.");
           }
 
+          razorpayFlowActiveRef.current = true;
           try {
             const paymentResponse = await RazorpayNative.open(nativeOptions);
             const verifyData = await apiJson<VerifyPaymentResponse>(
@@ -854,18 +874,27 @@ export default function Checkout() {
              * is incomplete. Never trust the client callback alone: ask our
              * backend to inspect Razorpay's captured-payment records.
              */
-            const recovered = await reconcilePayment(String(data.id));
-            if (recovered) {
-              completeOrderSuccess(data);
+            const code = String((error as { code?: unknown })?.code || "");
+            if (code === "PAYMENT_CANCELLED") {
+              // Do not run the long retry loop for an explicit customer cancellation.
+              // Check once for a captured payment before clearing local recovery state.
+              const paidAfterExit = await reconcilePaymentOnce(String(data.id));
+              if (paidAfterExit) {
+                completeOrderSuccess(data);
+              } else {
+                localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
+                alert("Payment cancelled. No online payment was confirmed. You can now choose Cash on Delivery or try Pay Online again.");
+              }
             } else {
-              const code = String((error as { code?: unknown })?.code || "");
-              if (code === "PAYMENT_CANCELLED") {
-                alert("Payment was not confirmed. If your UPI app showed a debit, do not pay again yet; your order is still pending while we check the payment.");
+              const recovered = await reconcilePayment(String(data.id));
+              if (recovered) {
+                completeOrderSuccess(data);
               } else {
                 alert("We could not confirm the payment yet. Your order is saved as pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
               }
             }
           } finally {
+            razorpayFlowActiveRef.current = false;
             setPlacingOrder(false);
           }
           return;
@@ -949,9 +978,8 @@ export default function Checkout() {
                     alert("We could not confirm the payment yet. Your order remains pending. Please check My Orders or contact Amma Home Foods before trying to pay again.");
                   }
                 } finally {
-                  setPlacingOrder(
-                    false
-                  );
+                  razorpayFlowActiveRef.current = false;
+                  setPlacingOrder(false);
                 }
               },
 
@@ -984,11 +1012,25 @@ export default function Checkout() {
           return;
         }
 
-        const razor =
-          new window.Razorpay(
-            razorpayOptions
-          );
+        razorpayOptions.modal = {
+          ondismiss: async () => {
+            try {
+              const paidAfterExit = await reconcilePaymentOnce(String(data.id));
+              if (paidAfterExit) {
+                completeOrderSuccess(data);
+              } else {
+                localStorage.removeItem(PENDING_RAZORPAY_RECOVERY_KEY);
+                alert("Payment cancelled. No online payment was confirmed. You can now choose Cash on Delivery or try Pay Online again.");
+              }
+            } finally {
+              razorpayFlowActiveRef.current = false;
+              setPlacingOrder(false);
+            }
+          },
+        };
 
+        const razor = new window.Razorpay(razorpayOptions);
+        razorpayFlowActiveRef.current = true;
         razor.open();
 
         return;
@@ -1017,9 +1059,7 @@ export default function Checkout() {
        * Razorpay payment keeps this state
        * until verification finishes.
        */
-      if (
-        paymentMethod === "cod"
-      ) {
+      if (paymentMethod === "cod" || !razorpayFlowActiveRef.current) {
         setPlacingOrder(false);
       }
     }
