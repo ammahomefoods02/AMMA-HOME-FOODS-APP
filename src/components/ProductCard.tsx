@@ -1,4 +1,5 @@
 ﻿import { useState } from "react";
+import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   Minus,
@@ -65,17 +66,17 @@ export default function ProductCard({
   }
 
   return (
-    <article className="animate-fade-in overflow-hidden rounded-[1.5rem] border border-white bg-white/90 shadow-[0_12px_35px_rgba(38,72,50,0.08)]">
+    <motion.article initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} transition={{ duration: 0.28, ease: "easeOut" }} className="premium-card animate-fade-in overflow-hidden">
       <button
         type="button"
         onClick={() => navigate(`/product/${product.id}`)}
         className="block w-full text-left"
       >
-        <div className="relative h-40 overflow-hidden">
+        <div className="premium-image relative h-40 overflow-hidden">
           <img
             src={product.image}
             alt={product.name}
-            className="h-full w-full object-cover transition-transform duration-500 active:scale-105"
+            className="h-full w-full object-cover"
             loading="lazy"
           />
 
@@ -139,7 +140,7 @@ export default function ProductCard({
                     qty - 1
                   )
                 }
-                className="flex h-full w-9 items-center justify-center text-[#2f6945] active:bg-[#dfeadd]"
+                className="premium-press flex h-full w-9 items-center justify-center text-[#2f6945] active:bg-[#dfeadd]"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -159,7 +160,7 @@ export default function ProductCard({
           )}
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }
 
