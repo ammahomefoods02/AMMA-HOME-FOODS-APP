@@ -71,7 +71,7 @@ export default function Cart() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f7f1] pb-48">
+    <div className="premium-page min-h-screen bg-[#f8f7f1] pb-48">
       {/* HEADER */}
       <header className="gradient-brand safe-top relative overflow-hidden rounded-b-[2rem] px-4 pb-6 pt-3">
         <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#e5c66f]/15 blur-2xl" />
