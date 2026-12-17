@@ -7,9 +7,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Bell,
   Ban,
-  Gift,
   Info,
-  LockKeyhole,
   ChevronRight,
   FileText,
   LogOut,
@@ -613,33 +611,9 @@ export default function Profile() {
               <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Share the app</span><span className="mt-1 block text-[10px] text-[#858f88]">Share Amma Home Foods with others</span></span>
               <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
             </button>
-            <button type="button" onClick={() => window.open("https://www.ammahomepickles.in/#about", "_blank", "noopener,noreferrer")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
+            <button type="button" onClick={() => window.open("https://www.ammahomepickles.in/#about", "_blank", "noopener,noreferrer")} className="flex min-h-[68px] w-full items-center gap-3 px-4 text-left active:bg-[#f6f8f4]">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Info className="h-5 w-5" /></span>
               <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">About us</span><span className="mt-1 block text-[10px] text-[#858f88]">Our story and quality promise</span></span>
-              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
-            </button>
-            <button type="button" onClick={() => window.open("https://seller.blinkit.com/", "_blank", "noopener,noreferrer")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Gift className="h-5 w-5" /></span>
-              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Sell on Blinkit</span><span className="mt-1 block text-[10px] text-[#858f88]">Visit the official seller portal</span></span>
-              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
-            </button>
-            <button type="button" onClick={() => navigate("/legal/privacy")} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><LockKeyhole className="h-5 w-5" /></span>
-              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Account privacy</span><span className="mt-1 block text-[10px] text-[#858f88]">Privacy policy and data information</span></span>
-              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
-            </button>
-            <button type="button" onClick={() => {
-              const section = document.getElementById("notification-preferences");
-              section?.scrollIntoView({ behavior: "smooth", block: "center" });
-              if (!section) toast({ title: "Notification preferences", description: "Use your Android device settings to manage app notifications." });
-            }} className="flex min-h-[68px] w-full items-center gap-3 border-b border-[#edf0eb] px-4 text-left active:bg-[#f6f8f4]">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Bell className="h-5 w-5" /></span>
-              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Notification preferences</span><span className="mt-1 block text-[10px] text-[#858f88]">Manage order alerts and promotional updates</span></span>
-              <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
-            </button>
-            <button type="button" onClick={() => toast({ title: "Beta program", description: "The Amma Home Foods beta program is not currently available." })} className="flex min-h-[68px] w-full items-center gap-3 px-4 text-left active:bg-[#f6f8f4]">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4ec] text-[#39764d]"><Sparkles className="h-5 w-5" /></span>
-              <span className="flex-1"><span className="block text-sm font-semibold text-[#31453a]">Manage beta program</span><span className="mt-1 block text-[10px] text-[#858f88]">Beta access is not currently available</span></span>
               <ChevronRight className="h-4 w-4 text-[#9ba39d]" />
             </button>
           </div>
