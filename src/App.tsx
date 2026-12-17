@@ -52,6 +52,7 @@ type NotificationBridgePlugin = {
   showNotification(options: { title: string; body: string; channelId: string; route: string }): Promise<void>;
 };
 const NotificationBridge = registerPlugin<NotificationBridgePlugin>("NotificationBridge");
+let androidRegistrationListeners: Array<{ remove: () => Promise<void> }> = [];
 
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -119,6 +120,8 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   }, [location.pathname]);
 
   const registerAndroidDevice = useCallback(async () => {
+    await Promise.all(androidRegistrationListeners.map((listener) => listener.remove().catch(() => undefined)));
+    androidRegistrationListeners = [];
     const permission = await PushNotifications.checkPermissions();
     if (permission.receive !== "granted") {
       throw new Error("Notification permission is not enabled.");
@@ -148,7 +151,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     });
     await PushNotifications.register();
     // Listeners remain active for this app session; they are removed on unmount.
-    (window as Window & { __ahfPushListeners?: Array<{ remove: () => Promise<void> }> }).__ahfPushListeners = [tokenListener, errorListener];
+    androidRegistrationListeners = [tokenListener, errorListener];
   }, []);
 
   useEffect(() => {
@@ -178,6 +181,8 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
       void stateListener.then((handle) => handle.remove());
+      void Promise.all(androidRegistrationListeners.map((listener) => listener.remove().catch(() => undefined)));
+      androidRegistrationListeners = [];
     };
   }, [user?.id, registerAndroidDevice]);
 
