@@ -8,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Request, Header, Depends
 from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import ReturnDocument
 from passlib.context import CryptContext
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
@@ -288,7 +289,7 @@ async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
     attempt = await db.signup_otps.find_one_and_update(
         {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "attempts": {"$lt": 5}},
         {"$inc": {"attempts": 1}},
-        return_document=True,
+        return_document=ReturnDocument.AFTER,
     )
     if not attempt:
         raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
@@ -342,7 +343,7 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
     attempt = await db.password_otps.find_one_and_update(
         {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "attempts": {"$lt": 5}},
         {"$inc": {"attempts": 1}},
-        return_document=True,
+        return_document=ReturnDocument.AFTER,
     )
     if not attempt:
         raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
