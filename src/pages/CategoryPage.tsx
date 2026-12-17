@@ -139,7 +139,7 @@ export default function CategoryPage() {
   }, [categoryProducts, search]);
 
   return (
-    <div className="min-h-screen bg-[#fffaf4] pb-28 overflow-x-hidden">
+    <div className="premium-page min-h-screen bg-[#fffaf4] pb-28 overflow-x-hidden">
 
       {/* PREMIUM HERO */}
       <section className="relative overflow-hidden rounded-b-[38px] bg-gradient-to-br from-[#3d190f] via-[#71351d] to-[#b76728] px-5 pt-5 pb-8 safe-top shadow-[0_20px_50px_rgba(77,35,18,0.25)]">
