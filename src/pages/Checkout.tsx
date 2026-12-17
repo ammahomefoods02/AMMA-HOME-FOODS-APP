@@ -681,7 +681,7 @@ export default function Checkout() {
    * The backend independently checks captured payments with Razorpay.
    */
   const reconcilePayment = async (orderId: string): Promise<boolean> => {
-    const retryDelays = [1500, 3000, 5000, 8000, 12000, 15000, 20000];
+    const retryDelays = [500, 1000, 1500, 2500, 4000, 6000, 8000];
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
       try {
         const result = await apiJson<ReconcilePaymentResponse>(
