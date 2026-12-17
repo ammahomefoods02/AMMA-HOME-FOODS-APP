@@ -98,6 +98,7 @@ interface RazorpayResponse {
 
 interface RazorpayNativePlugin {
   open(options: Omit<RazorpayOptions, "handler">): Promise<RazorpayResponse>;
+  playSuccessSound(): Promise<void>;
 }
 
 const RazorpayNative = registerPlugin<RazorpayNativePlugin>("RazorpayNative");
@@ -227,6 +228,7 @@ export default function Checkout() {
    * audio that is first created after an asynchronous network/payment flow.
    */
   const successAudioContextRef = useRef<AudioContext | null>(null);
+  const successSoundPlayedRef = useRef(false);
 
   const primeSuccessAudio = () => {
     try {
@@ -248,6 +250,22 @@ export default function Checkout() {
   };
 
   const playSuccessSound = () => {
+    if (successSoundPlayedRef.current) return;
+    successSoundPlayedRef.current = true;
+
+    if (Capacitor.isNativePlatform()) {
+      void RazorpayNative.playSuccessSound().catch((error) => {
+        console.warn("Native order confirmation sound failed; trying Web Audio:", error);
+        successSoundPlayedRef.current = false;
+        playWebSuccessSound();
+      });
+      return;
+    }
+
+    playWebSuccessSound();
+  };
+
+  const playWebSuccessSound = () => {
     const context = successAudioContextRef.current;
     if (!context) return;
 
@@ -363,7 +381,7 @@ export default function Checkout() {
       recovering = true;
       setPlacingOrder(true);
       try {
-        const retryDelays = [1500, 3000, 5000, 8000, 12000, 15000, 20000];
+        const retryDelays = [500, 1000, 1500, 2500, 4000, 6000, 8000];
         let paid = false;
         for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
           try {
@@ -918,16 +936,7 @@ export default function Checkout() {
 
                   // apiJson throws for non-2xx responses; check the server result.
                   if (!verifyData.verified) {
-                    console.error(
-                      "Payment verification failed:",
-                      verifyData
-                    );
-
-                    alert(
-                      "Payment verification failed. Please contact support."
-                    );
-
-                    return;
+                    throw new Error("Signature verification did not confirm payment; checking Razorpay payment status.");
                   }
 
                   completeOrderSuccess(data);
