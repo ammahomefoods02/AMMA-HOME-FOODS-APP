@@ -23,7 +23,7 @@ const Footer = () => {
   const quickLinks = [
     {
       label: "Home",
-      to: "/",
+      to: "/home",
     },
     {
       label: "Pindi Vantalu",
@@ -35,23 +35,19 @@ const Footer = () => {
     },
     {
       label: "Menu",
-      to: "/#menu",
+      to: "/menu",
     },
     {
       label: "Track Order",
       to: "/track",
     },
     {
-      label: "Gallery",
-      to: "/#gallery",
-    },
-    {
-      label: "About Us",
-      to: "/#about",
+      label: "My Account",
+      to: "/profile",
     },
     {
       label: "Contact Us",
-      to: "/#contact",
+      to: "/contact",
     },
   ];
 
@@ -509,6 +505,28 @@ const Footer = () => {
             >
               Terms & Conditions
             </Link>
+
+            <span>•</span>
+
+            <a
+              href="https://www.ammahomepickles.in/legal/Cancellation-and-Refund-Policy.pdf"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#e5c469]"
+            >
+              Refund Policy
+            </a>
+
+            <span>•</span>
+
+            <a
+              href="https://www.ammahomepickles.in/legal/Shipping-and-Delivery-Policy.pdf"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#e5c469]"
+            >
+              Shipping Policy
+            </a>
           </div>
 
           <button

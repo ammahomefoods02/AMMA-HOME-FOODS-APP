@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Bell,
   ChevronRight,
+  FileText,
   LogOut,
   Mail,
   MapPin,
@@ -262,7 +263,7 @@ export default function Profile() {
     {
       icon: Bell,
       label: "Notifications",
-      sub: "Order, payment and delivery updates",
+      sub: "Order, payment, delivery and promotional updates",
       path: "/notifications",
     },
 
@@ -278,6 +279,18 @@ export default function Profile() {
       label: "Contact Us",
       sub: "+91 6300787801",
       path: "/contact",
+    },
+    {
+      icon: FileText,
+      label: "Privacy Policy",
+      sub: "How Amma Home Foods handles customer information",
+      path: "/privacy",
+    },
+    {
+      icon: FileText,
+      label: "Terms & Conditions",
+      sub: "Customer terms and conditions",
+      path: "/terms",
     },
 
     ...(isAllowedAdmin
