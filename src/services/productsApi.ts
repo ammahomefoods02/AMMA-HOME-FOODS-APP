@@ -89,6 +89,15 @@ export async function getProducts(): Promise<Product[]> {
     .filter((product) => product.id && product.name && product.variants.length > 0);
 }
 
+export async function getNewArrivals(): Promise<Product[]> {
+  const response = await fetch(`${API}/products/new-arrivals?limit=8`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load new arrivals");
+  const data = await response.json();
+  if (!Array.isArray(data)) return [];
+  return data.map((item) => normalizeProduct(item as ApiProduct))
+    .filter((product) => product.id && product.name && product.variants.length > 0);
+}
+
 export async function getProductsByCategory(category: string): Promise<Product[]> {
   const response = await fetch(
     `${API}/products?category=${encodeURIComponent(category)}`
