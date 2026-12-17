@@ -69,10 +69,10 @@ export default function VerifySignup() {
 
     try {
       setResending(true);
-      await apiJson("/auth/signup/resend-otp", {
+      await apiJson("/auth/send-signup-otp", {
         method: "POST",
         body: JSON.stringify({
-          name: signupDetails.name,
+          full_name: signupDetails.name,
           email,
           phone: signupDetails.phone,
           password: signupDetails.password,
@@ -130,13 +130,10 @@ export default function VerifySignup() {
         throw new Error("Signup details expired. Please start registration again.");
       }
 
-      const verifyData = await apiJson<SignupVerifyResponse>("/auth/signup/verify-otp", {
+      const verifyData = await apiJson<SignupVerifyResponse>("/auth/verify-signup-otp", {
         method: "POST",
         body: JSON.stringify({
-          name: signupDetails.name,
           email,
-          phone: signupDetails.phone,
-          password: signupDetails.password,
           otp,
         }),
       });
