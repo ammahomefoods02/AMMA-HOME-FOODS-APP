@@ -1,6 +1,12 @@
 package com.ammahomepickles.app;
 
 import android.app.Activity;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -19,35 +25,55 @@ public class RazorpayNativePlugin extends Plugin {
 
     @PluginMethod
     public void playSuccessSound(PluginCall call) {
-        android.media.ToneGenerator tone = null;
+        File audioFile = new File(getContext().getCacheDir(), "order-success.mp3");
+        MediaPlayer player = new MediaPlayer();
+
         try {
-            tone = new android.media.ToneGenerator(
-                android.media.AudioManager.STREAM_NOTIFICATION,
-                85
-            );
-            boolean started = tone.startTone(
-                android.media.ToneGenerator.TONE_PROP_ACK,
-                420
-            );
-            if (!started) {
-                tone.release();
-                call.reject("Unable to play order confirmation sound.");
-                return;
-            }
-            final android.media.ToneGenerator activeTone = tone;
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    activeTone.release();
-                } catch (Exception ignored) {
-                    // The short confirmation tone has already finished.
+            // Copy from Android app assets to cache so playback works whether
+            // the APK build compresses the MP3 asset or not.
+            try (
+                InputStream input = getContext().getAssets().open("order-success.mp3");
+                FileOutputStream output = new FileOutputStream(audioFile, false)
+            ) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
                 }
-            }, 550);
-            call.resolve();
-        } catch (Exception exception) {
-            if (tone != null) {
-                try { tone.release(); } catch (Exception ignored) {}
+                output.flush();
             }
-            call.reject("Unable to play order confirmation sound.", "SOUND_ERROR", exception);
+
+            player.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
+            player.setDataSource(audioFile.getAbsolutePath());
+            player.setOnCompletionListener(completedPlayer -> {
+                completedPlayer.release();
+                //noinspection ResultOfMethodCallIgnored
+                audioFile.delete();
+            });
+            player.setOnErrorListener((failedPlayer, what, extra) -> {
+                failedPlayer.release();
+                //noinspection ResultOfMethodCallIgnored
+                audioFile.delete();
+                call.reject("Unable to play order confirmation audio.", "SOUND_ERROR");
+                return true;
+            });
+            player.setOnPreparedListener(preparedPlayer -> {
+                try {
+                    preparedPlayer.start();
+                    call.resolve();
+                } catch (Exception exception) {
+                    preparedPlayer.release();
+                    //noinspection ResultOfMethodCallIgnored
+                    audioFile.delete();
+                    call.reject("Unable to start order confirmation audio.", "SOUND_ERROR", exception);
+                }
+            });
+            player.prepareAsync();
+        } catch (Exception exception) {
+            try { player.release(); } catch (Exception ignored) {}
+            //noinspection ResultOfMethodCallIgnored
+            audioFile.delete();
+            call.reject("Unable to load order confirmation audio.", "SOUND_ERROR", exception);
         }
     }
 
