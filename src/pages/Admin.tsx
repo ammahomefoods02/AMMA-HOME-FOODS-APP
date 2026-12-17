@@ -10,6 +10,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { API, apiFetch, apiJson } from "@/lib/api";
 import { CampaignStudio } from "@/components/CampaignSuite";
+import { formatISTDateTime } from "@/lib/dateTime";
 import "@/style.css";
 
 type Product = Record<string, any>;
@@ -21,7 +22,7 @@ const apiBlob = async (path: string, options: RequestInit = {}): Promise<Blob> =
   return r.blob();
 };
 const formatINR = (v: any) => `\u20B9${Number(v || 0).toLocaleString("en-IN")}`;
-const formatIST = (v: any) => { if (!v) return "\u2014"; const d = new Date(v); return Number.isNaN(d.getTime()) ? "\u2014" : d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }); };
+const formatIST = (v: any) => formatISTDateTime(v, "\u2014");
 
 function AdminCollectionView({
   title,
@@ -1652,7 +1653,7 @@ function OrderRow({
           {o.customer_name} · {o.email} · {o.phone || "No phone"}
         </small>
         <small>
-          {o.created_at ? formatIST(o.created_at) : ""}
+          Placed: {o.created_at ? formatIST(o.created_at) : "—"}
         </small>
       </div>
       <span>{formatINR(Number(o.total || 0))}</span>
@@ -1750,6 +1751,14 @@ function OrderDrawer({
         <span className={`status ${full.status}`}>
           {String(full.status).replaceAll("_", " ")}
         </span>
+        <section>
+          <h3>Order Timeline</h3>
+          <p>
+            Placed: {full.created_at ? formatIST(full.created_at) : "—"}
+            <br />
+            Last updated: {full.updated_at ? formatIST(full.updated_at) : "—"}
+          </p>
+        </section>
         <section>
           <h3>Customer Account</h3>
           <p>

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "./CampaignSuite.css";
 import { apiJson } from "@/lib/api";
+import { formatISTDate, formatISTDateTime } from "@/lib/dateTime";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -45,25 +46,8 @@ async function req<T = any>(path: string, opts: any = {}): Promise<T> {
   return apiJson<T>(path, opts);
 }
 
-const formatDate = (value: any) =>
-  value
-    ? new Date(value).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : "—";
-
-const formatDateTime = (value: any) =>
-  value
-    ? new Date(value).toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "—";
+const formatDate = (value: any) => formatISTDate(value, "—");
+const formatDateTime = (value: any) => formatISTDateTime(value, "—");
 
 const statusMeta: Record<string, { label: string; tone: string }> = {
   approved: { label: "Approved", tone: "success" },
@@ -477,7 +461,7 @@ export function CampaignStudio() {
     tone: "premium, warm, festive",
   });
   const [aiResult, setAiResult] = useState<any>(null);
-  const [calendarMonth, setCalendarMonth] = useState(new Date(2026, 8, 1));
+  const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
@@ -898,7 +882,7 @@ function CampaignsTab({ campaigns, query, setQuery, onCreate, onEdit, onApprove,
 }
 
 function CalendarTab({ campaigns, calendarMonth, setCalendarMonth, monthDays, onEdit }: any) {
-  const monthLabel = calendarMonth.toLocaleString("en-IN", { month: "long", year: "numeric" });
+  const monthLabel = calendarMonth.toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
   return (
     <div className="mk-page">
@@ -908,7 +892,7 @@ function CalendarTab({ campaigns, calendarMonth, setCalendarMonth, monthDays, on
           <div><span>CAMPAIGN CALENDAR</span><h3>{monthLabel}</h3></div>
           <div className="mk-calendar-nav">
             <button onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}><ChevronLeft size={17} /></button>
-            <button onClick={() => setCalendarMonth(new Date(2026, 8, 1))}>Today</button>
+            <button onClick={() => setCalendarMonth(new Date())}>Today</button>
             <button onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}><ChevronRight size={17} /></button>
           </div>
         </div>
@@ -918,14 +902,24 @@ function CalendarTab({ campaigns, calendarMonth, setCalendarMonth, monthDays, on
             if (!d) return <div key={`blank-${i}`} className="mk-calendar-empty" />;
             const dayCampaigns = campaigns.filter((c: any) => {
               if (!c.start_at || !c.end_at) return false;
-              const s = new Date(c.start_at);
-              const e = new Date(c.end_at);
-              const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-              return day >= new Date(s.getFullYear(), s.getMonth(), s.getDate()).getTime() &&
-                day <= new Date(e.getFullYear(), e.getMonth(), e.getDate()).getTime();
+              const toISTDayKey = (value: any) => {
+                const raw = String(value || "").trim();
+                if (!raw) return "";
+                if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+                const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+                const parsed = new Date(/^\d{4}-\d{2}-\d{2}T/.test(raw) && !hasZone ? raw + "Z" : raw);
+                if (Number.isNaN(parsed.getTime())) return "";
+                const parts = new Intl.DateTimeFormat("en-CA", {
+                  timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+                }).formatToParts(parsed);
+                const part = (type: string) => parts.find((item) => item.type === type)?.value || "";
+                return part("year") + "-" + part("month") + "-" + part("day");
+              };
+              const dayKey = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+              return dayKey >= toISTDayKey(c.start_at) && dayKey <= toISTDayKey(c.end_at);
             });
             return (
-              <div key={i} className={`mk-calendar-day ${d.toDateString() === new Date().toDateString() ? "today" : ""}`}>
+              <div key={i} className={`mk-calendar-day ${(d.getFullYear() === new Date().getFullYear() && d.getMonth() === new Date().getMonth() && d.getDate() === new Date().getDate()) ? "today" : ""}`}>
                 <strong>{d.getDate()}</strong>
                 <div>
                   {dayCampaigns.slice(0, 2).map((c: any) => (

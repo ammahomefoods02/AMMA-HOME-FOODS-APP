@@ -17,6 +17,7 @@ import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import { apiJson } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { formatISTDateTime } from "@/lib/dateTime";
 
 interface CustomerNotification {
   _id: string;
@@ -50,15 +51,7 @@ function statusIcon(status: string) {
 }
 
 function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Recently";
-  return date.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatISTDateTime(value, "Recently");
 }
 
 export default function Notifications() {
@@ -72,17 +65,21 @@ export default function Notifications() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadNotifications = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await apiJson<NotificationResponse>("/notifications/mine");
       setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
       setUnreadCount(Math.max(0, Number(data.unread_count || 0)));
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Unable to load notifications.");
+      if (!silent) {
+        setError(loadError instanceof Error ? loadError.message : "Unable to load notifications.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -93,6 +90,23 @@ export default function Notifications() {
     }
     void loadNotifications();
   }, [user, navigate, loadNotifications]);
+
+  useEffect(() => {
+    if (!user) return;
+    const refreshVisibleNotifications = () => {
+      if (document.visibilityState === "visible") {
+        void loadNotifications(true);
+      }
+    };
+    window.addEventListener("ahf:notifications-updated", refreshVisibleNotifications);
+    document.addEventListener("visibilitychange", refreshVisibleNotifications);
+    const interval = window.setInterval(refreshVisibleNotifications, 20000);
+    return () => {
+      window.removeEventListener("ahf:notifications-updated", refreshVisibleNotifications);
+      document.removeEventListener("visibilitychange", refreshVisibleNotifications);
+      window.clearInterval(interval);
+    };
+  }, [user, loadNotifications]);
 
   const markRead = async (notification: CustomerNotification) => {
     if (notification.read_at) return;
