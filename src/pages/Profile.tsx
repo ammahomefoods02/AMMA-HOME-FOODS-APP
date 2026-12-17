@@ -6,11 +6,14 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
+  Ban,
   ChevronRight,
+  FileText,
   LogOut,
   Mail,
   MapPin,
   Phone,
+  RotateCcw,
   Shield,
   ShoppingBag,
   Sparkles,
@@ -265,6 +268,31 @@ export default function Profile() {
       label: "Contact Us",
       sub: "+91 6300787801",
       path: "/contact",
+    },
+
+    {
+      icon: FileText,
+      label: "Terms & Conditions",
+      sub: "How orders and services work",
+      path: "/legal/terms",
+    },
+    {
+      icon: Shield,
+      label: "Privacy Policy",
+      sub: "How account and order data is handled",
+      path: "/legal/privacy",
+    },
+    {
+      icon: RotateCcw,
+      label: "Refund Policy",
+      sub: "Refund eligibility and process",
+      path: "/legal/refund-policy",
+    },
+    {
+      icon: Ban,
+      label: "Cancellation Policy",
+      sub: "Order cancellation rules",
+      path: "/legal/cancellation-policy",
     },
 
     ...(isAllowedAdmin
