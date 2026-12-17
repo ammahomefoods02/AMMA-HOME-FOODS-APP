@@ -95,7 +95,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "package: name='com.ammahomepickles.app' versionCode='12' versionName='1.8'"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -i "51:45:ab:2d:f9:16:86:c8:0f:09:9e:3f:34:6a:b0:59:e5:08:87:5f:f6:71:3b:84:07:77:ee:6f:d5:13:43:67"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -i "5145ab2df91686c80f099e3f346ab059e508875ff6713b840777ee6fd5134367"
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
