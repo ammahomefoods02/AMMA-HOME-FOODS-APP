@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Home,
@@ -22,7 +23,10 @@ export default function BottomNav() {
   const navigate = useNavigate();
   const { totalItems } = useCart();
 
-  return (
+  // Render outside animated page wrappers. A transformed ancestor changes
+  // the containing block for position: fixed, making the nav scroll with
+  // the page instead of remaining pinned to the Android/Web viewport.
+  return createPortal(
     <nav
       aria-label="Main navigation"
       className="safe-bottom fixed inset-x-0 bottom-0 z-[70] px-3 pt-2"
@@ -80,6 +84,7 @@ export default function BottomNav() {
           })}
         </div>
       </div>
-    </nav>
+    </nav>,
+    document.body
   );
 }
