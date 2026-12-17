@@ -285,10 +285,14 @@ async def verify_signup_otp(request: Request, body: VerifySignupOtpRequest):
     record = await db.signup_otps.find_one({"email": email, "used": False, "expires_at": {"$gt": now}})
     if not record:
         raise HTTPException(400, "Invalid or expired OTP")
-    if int(record.get("attempts", 0)) >= 5:
+    attempt = await db.signup_otps.find_one_and_update(
+        {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "attempts": {"$lt": 5}},
+        {"$inc": {"attempts": 1}},
+        return_document=True,
+    )
+    if not attempt:
         raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
-    await db.signup_otps.update_one({"_id": record["_id"], "used": False}, {"$inc": {"attempts": 1}})
-    if not hmac.compare_digest(str(record.get("otp_hash", "")), _otp_digest(email, body.otp)):
+    if not hmac.compare_digest(str(attempt.get("otp_hash", "")), _otp_digest(email, body.otp)):
         raise HTTPException(400, "Invalid or expired OTP")
     consumed = await db.signup_otps.find_one_and_update(
         {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "otp_hash": _otp_digest(email, body.otp)},
@@ -335,10 +339,14 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
     record = await db.password_otps.find_one({"email": email, "used": False, "expires_at": {"$gt": now}})
     if not record:
         raise HTTPException(400, "Invalid or expired OTP")
-    if int(record.get("attempts", 0)) >= 5:
+    attempt = await db.password_otps.find_one_and_update(
+        {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "attempts": {"$lt": 5}},
+        {"$inc": {"attempts": 1}},
+        return_document=True,
+    )
+    if not attempt:
         raise HTTPException(429, "Too many incorrect OTP attempts. Request a new code.")
-    await db.password_otps.update_one({"_id": record["_id"], "used": False}, {"$inc": {"attempts": 1}})
-    if not hmac.compare_digest(str(record.get("otp_hash", "")), _otp_digest(email, body.otp)):
+    if not hmac.compare_digest(str(attempt.get("otp_hash", "")), _otp_digest(email, body.otp)):
         raise HTTPException(400, "Invalid or expired OTP")
     consumed = await db.password_otps.find_one_and_update(
         {"_id": record["_id"], "used": False, "expires_at": {"$gt": now}, "otp_hash": _otp_digest(email, body.otp)},
