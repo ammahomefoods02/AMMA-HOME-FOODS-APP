@@ -1,4 +1,5 @@
-﻿import logo from "@/assets/logo.jpg";
+﻿import { createPortal } from "react-dom";
+import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -435,9 +436,9 @@ const categories = [
 
 
       {/* LOCATION SHEET */}
-      {showLocationSheet && (
-        <div className="premium-backdrop fixed inset-0 z-[90] flex items-end bg-black/35 px-3">
-          <div className="premium-sheet safe-bottom mb-2 w-full max-w-md rounded-[2rem] border border-white bg-[#fbfaf6] p-5 shadow-2xl">
+      {showLocationSheet && createPortal(
+        <div className="premium-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-black/35 px-3 pt-4">
+          <div className="premium-sheet safe-bottom mb-2 max-h-[min(82dvh,640px)] w-full max-w-md overflow-y-auto rounded-[2rem] border border-white bg-[#fbfaf6] p-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b57d26]">
@@ -508,7 +509,8 @@ const categories = [
               Manage saved addresses
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <BottomNav />
