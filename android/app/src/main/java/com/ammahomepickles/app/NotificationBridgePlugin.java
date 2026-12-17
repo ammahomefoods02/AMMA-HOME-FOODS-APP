@@ -42,6 +42,19 @@ public class NotificationBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to open app settings.", error);
+        }
+    }
+
+    @PluginMethod
     public void showNotification(PluginCall call) {
         String title = call.getString("title", "Amma Home Foods");
         String body = call.getString("body", "You have a new update.");
