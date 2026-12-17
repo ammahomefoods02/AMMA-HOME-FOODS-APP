@@ -78,8 +78,8 @@ export default function HomePromotionsAdmin() {
     return () => { active = false; };
   }, []);
 
-  const update = (key: keyof HomeContent, value: any) => setContent((current) => ({ ...current, [key]: value }));
-  const updateSlide = (index: number, key: keyof HomeSlide, value: any) => {
+  const update = <K extends keyof HomeContent,>(key: K, value: HomeContent[K]) => setContent((current) => ({ ...current, [key]: value }));
+  const updateSlide = <K extends keyof HomeSlide,>(index: number, key: K, value: HomeSlide[K]) => {
     setContent((current) => ({ ...current, slides: current.slides.map((slide, i) => i === index ? { ...slide, [key]: value } : slide) }));
   };
   const addSlide = () => {
@@ -137,7 +137,7 @@ export default function HomePromotionsAdmin() {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
               <label style={{ fontSize: 12, fontWeight: 600 }}>Slide type
-                <select style={fieldStyle} value={slide.type} onChange={(e) => updateSlide(index, "type", e.target.value)}><option value="banner">Brand banner</option><option value="offer">Special offer</option></select>
+                <select style={fieldStyle} value={slide.type} onChange={(e) => updateSlide(index, "type", e.target.value as HomeSlide["type"])}><option value="banner">Brand banner</option><option value="offer">Special offer</option></select>
               </label>
               <label style={{ fontSize: 12, fontWeight: 600 }}>Badge text
                 <input style={fieldStyle} value={slide.badge} maxLength={60} onChange={(e) => updateSlide(index, "badge", e.target.value)} placeholder="Christmas Special" />
