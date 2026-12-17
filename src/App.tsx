@@ -32,6 +32,7 @@ import VerifySignup from "./pages/VerifySignup";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import Notifications from "./pages/Notifications";
+import CampaignLanding from "./pages/CampaignLanding";
 import Search from "./pages/Search";
 import Menu from "./pages/Menu";
 import Contact from "./pages/Contact";
@@ -191,11 +192,28 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
       });
 
       void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-        const type = String(notification.data?.type || "");
+        const data = notification.data || {};
+        const type = String(data.type || "");
+        const campaignId = String(data.campaign_id || "").trim();
+        const targetPath = String(data.target_path || "").trim();
+
         if (type === "order_status") {
           navigate("/notifications");
-        } else if (type === "marketing_campaign" || type === "custom_marketing") {
-          navigate("/home");
+          return;
+        }
+
+        if (type === "marketing_campaign" || type === "custom_marketing") {
+          if (campaignId) {
+            navigate(`/campaign/${encodeURIComponent(campaignId)}`);
+            return;
+          }
+          // Independent custom messages may not be linked to a website campaign.
+          // Only accept safe same-app routes from the server.
+          if (targetPath.startsWith("/") && !targetPath.startsWith("//")) {
+            navigate(targetPath);
+          } else {
+            navigate("/home");
+          }
         }
       }).then((sub) => {
         pushActionListener = sub;
@@ -252,6 +270,7 @@ export default function App() {
                     <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                     <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
                     <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+                    <Route path="/campaign/:campaignId" element={<ProtectedRoute><CampaignLanding /></ProtectedRoute>} />
                     <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
                     <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
