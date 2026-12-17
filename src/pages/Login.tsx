@@ -240,6 +240,18 @@ if (hasGoogleCallback) {
     }
   };
 
+  if (authLoading || user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f8f7f1] px-6 text-center">
+        <div className="rounded-3xl border border-white/80 bg-white/75 px-6 py-5 shadow-lg backdrop-blur-xl">
+          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-[#dce7dc] border-t-[#1f5b3a]" />
+          <p className="text-sm font-semibold text-[#293a30]">Restoring your secure session…</p>
+          <p className="mt-1 text-xs text-[#7b857d]">Opening Amma Home Foods</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#f8f7f1] px-4 pb-10 pt-5 safe-top">
       <div className="pointer-events-none absolute -left-24 top-28 h-72 w-72 rounded-full bg-[#dcebdd]/70 blur-3xl" />
