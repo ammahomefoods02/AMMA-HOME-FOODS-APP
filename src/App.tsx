@@ -33,6 +33,7 @@ import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import Notifications from "./pages/Notifications";
 import CampaignLanding from "./pages/CampaignLanding";
+import PushMessageLanding from "./pages/PushMessageLanding";
 import Search from "./pages/Search";
 import Menu from "./pages/Menu";
 import Contact from "./pages/Contact";
@@ -233,7 +234,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
           const opened = new URL(url);
           if (opened.protocol !== "ammahomefoods:" || opened.hostname !== "open") return;
           const route = opened.pathname || "/home";
-          if (route.startsWith("/") && !route.startsWith("//")) navigate(route);
+          if (route.startsWith("/") && !route.startsWith("//")) navigate(route + opened.search);
         } catch (error) {
           console.warn("Unable to handle notification deep link:", error);
         }
@@ -249,9 +250,17 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
         const type = String(data.type || "");
         const campaignId = String(data.campaign_id || "").trim();
         const targetPath = String(data.target_path || "").trim();
+        const customMessageParams = new URLSearchParams({
+          title: notification.title || "Amma Home Foods update",
+          body: notification.body || "Explore the latest update from Amma Home Foods.",
+          image: String(data.image_url || ""),
+          cta: String(data.cta_text || "Shop Amma Home Foods"),
+          url: String(data.url || "/home"),
+        });
         const route = campaignId
           ? `/campaign/${encodeURIComponent(campaignId)}`
           : type === "order_status" ? "/notifications"
+          : type === "custom_marketing" ? `/message?${customMessageParams.toString()}`
           : targetPath.startsWith("/") && !targetPath.startsWith("//") ? targetPath : "/home";
         const channelId = type === "order_status" ? "order_updates" : "marketing_updates";
         toast({
@@ -287,13 +296,19 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
             navigate(`/campaign/${encodeURIComponent(campaignId)}`);
             return;
           }
-          // Independent custom messages may not be linked to a website campaign.
-          // Only accept safe same-app routes from the server.
-          if (targetPath.startsWith("/") && !targetPath.startsWith("//")) {
-            navigate(targetPath);
-          } else {
-            navigate("/home");
+          if (type === "custom_marketing") {
+            const params = new URLSearchParams({
+              title: notification.title || "Amma Home Foods update",
+              body: notification.body || "Explore the latest update from Amma Home Foods.",
+              image: String(data.image_url || ""),
+              cta: String(data.cta_text || "Shop Amma Home Foods"),
+              url: String(data.url || "/home"),
+            });
+            navigate(`/message?${params.toString()}`);
+            return;
           }
+          if (targetPath.startsWith("/") && !targetPath.startsWith("//")) navigate(targetPath);
+          else navigate("/home");
         }
       }).then((sub) => {
         pushActionListener = sub;
@@ -377,6 +392,7 @@ export default function App() {
                     <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
                     <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
                     <Route path="/campaign/:campaignId" element={<ProtectedRoute><CampaignLanding /></ProtectedRoute>} />
+                    <Route path="/message" element={<ProtectedRoute><PushMessageLanding /></ProtectedRoute>} />
                     <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
                     <Route path="/menu" element={<ProtectedRoute><Menu /></ProtectedRoute>} />
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
