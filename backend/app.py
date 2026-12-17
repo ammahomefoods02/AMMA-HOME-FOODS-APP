@@ -65,7 +65,7 @@ async def security_headers(request, call_next):
     response.headers["Cross-Origin-Resource-Policy"] = "same-site"
     response.headers["X-XSS-Protection"] = "0"
     if settings.BACKEND_URL.startswith("https://"):
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/auth/"):
         response.headers["Cache-Control"] = "no-store"
     return response
