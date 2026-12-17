@@ -459,7 +459,7 @@ export default function Checkout() {
    */
   if (!user) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6">
+      <div className="premium-page min-h-screen bg-background flex flex-col items-center justify-center px-6">
         <h2 className="text-xl font-bold text-foreground">
           Please login first
         </h2>
