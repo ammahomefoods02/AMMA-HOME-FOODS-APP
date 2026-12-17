@@ -3,6 +3,7 @@ import logo from "@/assets/logo.jpg";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ChevronLeft,
   ChevronRight,
   Flame,
   Leaf,
@@ -17,11 +18,31 @@ import {
 } from "lucide-react";
 
 import type { Product } from "@/data/products";
-import { getProducts } from "@/services/productsApi";
+import { getNewArrivals, getProducts } from "@/services/productsApi";
 import { apiJson } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
 import { getUserLocation } from "@/utils/location.tsx";
+
+type HomeSlide = {
+  id: string; type: "banner" | "offer"; enabled: boolean; image_url: string;
+  badge: string; title: string; subtitle: string; cta_text: string; target_path: string;
+};
+type HomeContent = {
+  enabled: boolean; carousel_enabled: boolean; offers_enabled: boolean;
+  new_arrivals_enabled: boolean; new_arrivals_title: string; slides: HomeSlide[];
+};
+const defaultHomeContent: HomeContent = {
+  enabled: true, carousel_enabled: true, offers_enabled: true,
+  new_arrivals_enabled: true, new_arrivals_title: "Just Arrived",
+  slides: [{
+    id: "welcome-banner", type: "banner", enabled: true,
+    image_url: "https://www.ammahomepickles.in/assets/hero-pickles-BoanxIPh.jpg",
+    badge: "Loved by home-food lovers", title: "Homemade taste, beautifully packed.",
+    subtitle: "Authentic Telangana flavours prepared with care.",
+    cta_text: "Explore Pickles", target_path: "/pickles"
+  }],
+};
 
 type SavedAddress = {
   text?: string;
@@ -56,6 +77,11 @@ export default function Home() {
   const navigate = useNavigate();
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [newArrivals, setNewArrivals] = useState<Product[]>([]);
+  const [homeContent, setHomeContent] = useState<HomeContent>(defaultHomeContent);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const visibleSlides = homeContent.slides.filter((slide) => slide.enabled && (slide.type !== "offer" || homeContent.offers_enabled));
+  const activePromo = visibleSlides[Math.min(activeSlide, Math.max(visibleSlides.length - 1, 0))];
 
 const pickles = products.filter(
   (product) =>
@@ -109,6 +135,8 @@ const categories = [
 
       if (mounted) {
         setProducts(Array.isArray(data) ? data : []);
+        const arrivals = await getNewArrivals().catch(() => []);
+        if (mounted) setNewArrivals(Array.isArray(arrivals) ? arrivals : []);
       }
     } catch (error) {
       console.error("Failed to load products:", error);
@@ -125,6 +153,22 @@ const categories = [
     mounted = false;
   };
 }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    apiJson<HomeContent>("/home-content")
+      .then((data) => {
+        if (mounted) setHomeContent({ ...defaultHomeContent, ...data, slides: Array.isArray(data?.slides) ? data.slides : defaultHomeContent.slides });
+      })
+      .catch((error) => console.error("Failed to load Home content:", error));
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (visibleSlides.length < 2) { setActiveSlide(0); return; }
+    const timer = window.setInterval(() => setActiveSlide((current) => (current + 1) % visibleSlides.length), 5000);
+    return () => window.clearInterval(timer);
+  }, [visibleSlides.length]);
 
   const detectLocation = async () => {
     setLocating(true);
@@ -250,39 +294,25 @@ const categories = [
           <Sparkles className="ml-auto h-4 w-4 text-white/40" />
         </button>
 
-        <div className="relative mt-4 h-52 overflow-hidden rounded-[1.8rem] border border-white/15 shadow-2xl">
-          <img
-            src="https://www.ammahomepickles.in/assets/hero-pickles-BoanxIPh.jpg"
-            alt="Amma Home Foods"
-            className="h-full w-full object-cover"
-          />
-
-          <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/38 to-black/5" />
-
-          <div className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center p-5">
-            <div className="flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-black/20 px-3 py-1.5 text-[10px] font-semibold text-[#f2d57d] backdrop-blur-xl">
-              <Star className="h-3 w-3 fill-current" />
-              Loved by home-food lovers
+        {homeContent.enabled && homeContent.carousel_enabled && activePromo && (
+          <div className="relative mt-4 h-52 overflow-hidden rounded-[1.8rem] border border-white/15 shadow-2xl">
+            <img key={activePromo.id} src={activePromo.image_url} alt={activePromo.title} className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/10" />
+            <div className="absolute inset-y-0 left-0 flex max-w-[76%] flex-col justify-center p-5">
+              {activePromo.badge && <div className="flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-black/25 px-3 py-1.5 text-[10px] font-semibold text-[#f2d57d] backdrop-blur-xl">
+                <Star className="h-3 w-3 fill-current" /> {activePromo.badge}
+              </div>}
+              <h1 className="mt-3 font-display text-[27px] font-bold leading-[1.05] text-white">{activePromo.title}</h1>
+              {activePromo.subtitle && <p className="mt-2 text-[11px] leading-5 text-white/75">{activePromo.subtitle}</p>}
+              {activePromo.cta_text && <button onClick={() => navigate(activePromo.target_path || "/pickles")} className="gradient-golden mt-4 w-fit rounded-xl px-4 py-2.5 text-xs font-bold text-[#24402d] shadow-lg active:scale-95">{activePromo.cta_text}</button>}
             </div>
-
-            <h1 className="mt-3 font-display text-[29px] font-bold leading-[1.05] text-white">
-              Homemade taste,
-              <br />
-              beautifully packed.
-            </h1>
-
-            <p className="mt-2 text-[11px] leading-5 text-white/70">
-              Authentic Telangana flavours prepared with care.
-            </p>
-
-            <button
-              onClick={() => navigate("/pickles")}
-              className="gradient-golden mt-4 w-fit rounded-xl px-4 py-2.5 text-xs font-bold text-[#24402d] shadow-lg active:scale-95"
-            >
-              Explore Pickles
-            </button>
+            {visibleSlides.length > 1 && <>
+              <button type="button" aria-label="Previous promotion" onClick={() => setActiveSlide((current) => (current - 1 + visibleSlides.length) % visibleSlides.length)} className="absolute right-12 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur"><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" aria-label="Next promotion" onClick={() => setActiveSlide((current) => (current + 1) % visibleSlides.length)} className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur"><ChevronRight className="h-4 w-4" /></button>
+              <div className="absolute bottom-3 right-4 flex items-center gap-1.5">{visibleSlides.map((slide, index) => <button key={slide.id} type="button" aria-label={`Show slide ${index + 1}`} onClick={() => setActiveSlide(index)} className={index === activeSlide ? "h-1.5 w-5 rounded-full bg-[#f1d47d]" : "h-1.5 w-1.5 rounded-full bg-white/65"} />)}</div>
+            </>}
           </div>
-        </div>
+        )}
       </section>
 
       {/* CONTENT */}
@@ -353,6 +383,21 @@ const categories = [
             ))}
           </div>
         </section>
+
+        {homeContent.enabled && homeContent.new_arrivals_enabled && newArrivals.length > 0 && (
+          <section className="mt-8">
+            <div className="mb-3 flex items-end justify-between">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#b57d26]">Fresh additions</p>
+                <h2 className="mt-1 font-display text-2xl font-bold text-[#26372d]">{homeContent.new_arrivals_title || "Just Arrived"}</h2>
+                <p className="mt-1 text-[11px] text-[#849087]">Discover the latest additions to our kitchen.</p>
+              </div>
+            </div>
+            <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 hide-scrollbar">
+              {newArrivals.map((product) => <div key={product.id} className="min-w-[174px] max-w-[174px]"><ProductCard product={product} /></div>)}
+            </div>
+          </section>
+        )}
 
         {/* PICKLES */}
         <section className="mt-8">

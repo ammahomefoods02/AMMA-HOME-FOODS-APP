@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routes import auth, products, cart, orders, admin, contact, addresses
-from routes import shiprocket_webhook
+from routes import shiprocket_webhook, home_content
 from config import settings
 from pymongo import MongoClient
 from slowapi.errors import RateLimitExceeded
@@ -72,6 +72,7 @@ app.include_router(admin.router)
 app.include_router(contact.router)
 app.include_router(addresses.router)
 app.include_router(shiprocket_webhook.router)
+app.include_router(home_content.router)
 
 @app.get("/")
 async def root():
