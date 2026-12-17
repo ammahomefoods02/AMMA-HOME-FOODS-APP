@@ -44,6 +44,8 @@ import TrackOrder from "./pages/TrackOrder";
 import Admin from "./pages/Admin";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Terms from "./pages/Terms";
+import About from "./pages/About";
+import PolicyDocument from "./pages/PolicyDocument";
 
 const queryClient = new QueryClient();
 type NotificationBridgePlugin = {
@@ -404,6 +406,9 @@ export default function App() {
                     <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
                     <Route path="/privacy" element={<PrivacyPolicy />} />
                     <Route path="/terms" element={<Terms />} />
+                    <Route path="/about" element={<About />} />
+                    <Route path="/refund-policy" element={<PolicyDocument policy="refund" />} />
+                    <Route path="/shipping-policy" element={<PolicyDocument policy="shipping" />} />
                     <Route path="/addresses" element={<ProtectedRoute><SavedAddresses /></ProtectedRoute>} />
                     <Route path="/track" element={<ProtectedRoute><TrackOrder /></ProtectedRoute>} />
                     <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
