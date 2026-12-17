@@ -1438,6 +1438,7 @@ function Admin() {
           {tab === "campaigns" && (
             <CampaignStudio />
           )}
+          {tab === "home-content" && <HomePromotionsAdmin />}
 
           {tab === "delivery" && (
   <section className="accountcard">
