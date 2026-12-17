@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+
+const NotificationBridge = registerPlugin<{ openNotificationSettings(): Promise<void> }>("NotificationBridge");
 import { apiJson } from "@/lib/api";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -94,11 +96,13 @@ export default function Profile() {
     }
     try {
       let permission = await PushNotifications.checkPermissions();
-      if (permission.receive !== "granted") {
+      if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
         permission = await PushNotifications.requestPermissions();
       }
       if (permission.receive !== "granted") {
-        throw new Error("Notification permission was not granted. You can enable it in Android app settings.");
+        setPushState("Android has blocked notifications. Open app notification settings and allow them to continue.");
+        await NotificationBridge.openNotificationSettings();
+        return;
       }
       localStorage.setItem("android_push_pending_preferences", JSON.stringify({
         order_updates_opt_in: true,
@@ -133,6 +137,9 @@ export default function Profile() {
 
   const updateMarketingPushPreference = async (checked: boolean) => {
     setMarketingPushOptIn(checked);
+    // Store the explicit promotional consent even before this device has a token.
+    // The global registration flow will send it with the first FCM token.
+    localStorage.setItem("android_fcm_marketing_opt_in", String(checked));
     const token = localStorage.getItem("android_fcm_token");
     if (!token || !Capacitor.isNativePlatform()) return;
     try {
