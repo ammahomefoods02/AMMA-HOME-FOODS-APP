@@ -213,6 +213,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     let listener: { remove: () => void } | undefined;
     let pushActionListener: { remove: () => Promise<void> } | undefined;
     let pushReceivedListener: { remove: () => Promise<void> } | undefined;
+    let appUrlListener: { remove: () => Promise<void> } | undefined;
 
     CapacitorApp.addListener("backButton", () => {
       const noBackPages = ["/", "/home", "/login"];
@@ -225,6 +226,22 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     }).then((sub) => {
       listener = sub;
     });
+
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener("appUrlOpen", ({ url }) => {
+        try {
+          const opened = new URL(url);
+          if (opened.protocol !== "ammahomefoods:" || opened.hostname !== "open") return;
+          const route = opened.pathname || "/home";
+          if (route.startsWith("/") && !route.startsWith("//")) navigate(route);
+        } catch (error) {
+          console.warn("Unable to handle notification deep link:", error);
+        }
+      }).then((sub) => {
+        // appUrlOpen listener is removed with the other native listeners.
+        appUrlListener = sub;
+      });
+    }
 
     if (Capacitor.isNativePlatform()) {
       void PushNotifications.addListener("pushNotificationReceived", (notification) => {
@@ -287,6 +304,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
       listener?.remove();
       void pushActionListener?.remove();
       void pushReceivedListener?.remove();
+      void appUrlListener?.remove();
     };
   }, [location.pathname, navigate, toast]);
 
