@@ -20,6 +20,7 @@ import { getProducts } from "@/services/productsApi";
 import { apiJson } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
+import Footer from "@/components/Footer";
 import { getUserLocation } from "@/utils/location.tsx";
 
 type SavedAddress = {
@@ -432,6 +433,8 @@ const categories = [
           </div>
         </section>
       </main>
+
+      <Footer />
 
       {/* LOCATION SHEET */}
       {showLocationSheet && (
