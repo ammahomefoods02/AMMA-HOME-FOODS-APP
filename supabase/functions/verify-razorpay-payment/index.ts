@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const ALLOWED_ORIGINS = new Set([
   "https://ammahomepickles.in", "https://www.ammahomepickles.in",
   "https://app.ammahomepickles.in", "capacitor://localhost", "https://localhost",
-  "http://localhost:5173", "http://localhost:8080",
+  "http://localhost:5173", "http://localhost:8080", "http://localhost:8100",
 ]);
 function corsHeaders(origin: string | null): HeadersInit {
   return origin && ALLOWED_ORIGINS.has(origin) ? {
