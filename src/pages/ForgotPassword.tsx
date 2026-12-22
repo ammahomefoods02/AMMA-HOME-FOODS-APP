@@ -118,8 +118,8 @@ export default function ForgotPassword() {
 
   const canReset =
     otp.length === 6 &&
-    newPassword.length >= 6 &&
-    confirmPassword.length >= 6 &&
+    newPassword.length >= 8 &&
+    confirmPassword.length >= 8 &&
     newPassword === confirmPassword;
 
   return (
