@@ -510,3 +510,19 @@ This register records only evidence checked during the 2026-12-22 repository rev
 - Keep the existing v1.8 release immutable; use a new versionCode and preserve the production signing certificate for any future update.
 - Never put signing keys, API secrets, customer records or payment data in this document.
 
+
+---
+
+## 19. Security Review Update — 2026-12-23
+
+**Status: IN PROGRESS — NOT A SECURITY CERTIFICATION**
+
+- Current Android `main` backend still contains a legacy `POST /auth/signup` route that creates a customer directly without the email-OTP flow. This route is not part of the shared Website API used by app v1.8, but the retained legacy Render service is still online; therefore it is a legacy-surface hardening issue, not proof that v1.8 currently calls that endpoint.
+- A focused repair is proposed in Android PR #43, based directly on current `main`: retire the legacy direct signup route with HTTP 410, add `Cache-Control: no-store` for auth responses, add Permissions-Policy, conditionally add HSTS when `BACKEND_URL` is HTTPS, and disable the obsolete X-XSS-Protection header.
+- PR #43 adds Python compilation and security-contract regression tests. GitHub Actions run `51163329897` completed successfully: Python compile and all discovered backend unit tests passed.
+- PR #43 remains draft/open and is not deployed. Do not merge until code review confirms the legacy service's actual consumers and the backend response-header behavior.
+- The broad `<external-path path=".">` FileProvider scope remains an open native hardening item. No verified callsite was found in the source search; inspect the complete Android source and dependencies before narrowing it.
+- The manifest's coarse/fine location permissions remain pending callsite and product-feature justification.
+- The old Render service must remain available until all legacy integrations, webhooks and older app versions are verified as migrated. Do not suspend or delete it as part of this code-only audit.
+
+**Evidence boundary:** CI passing and source inspection do not verify physical Android behavior, live OTP delivery, payment, shipment, production secrets, hosting controls or customer migration. No deployment, live transaction or customer-data change was performed.
