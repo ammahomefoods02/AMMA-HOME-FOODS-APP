@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "supabase/**"
+      - "legacy/supabase/**"
       - ".github/workflows/supabase-edge-security.yml"
   push:
     branches: [main]
@@ -27,3 +28,6 @@ jobs:
           deno check supabase/functions/create-razorpay-order/index.ts
           deno check supabase/functions/verify-razorpay-payment/index.ts
           deno check supabase/functions/send-order-notification/index.ts
+          deno check legacy/supabase/functions/create-razorpay-order/index.ts
+          deno check legacy/supabase/functions/verify-razorpay-payment/index.ts
+          deno check legacy/supabase/functions/send-order-notification/index.ts
