@@ -147,29 +147,14 @@ async def logout(authorization: str | None = Header(None)):
     return {"message": "Signed out"}
 
 
-@router.post("/signup")
+@router.post("/signup", include_in_schema=False)
 @limiter.limit("5/minute")
 async def signup(request: Request, body: UserSignup):
-    email = body.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(400, "Email already registered")
-    password_hash = pwd.hash(body.password)
-    user = {
-        "name": body.full_name.strip(),
-        "full_name": body.full_name.strip(),
-        "email": email,
-        "phone": body.phone,
-        "password_hash": password_hash,
-        "password": password_hash,
-        "provider": "email",
-        "is_verified": True,
-        "email_verified": True,
-        "role": "customer",
-        "created_at": datetime.now(timezone.utc),
-    }
-    result = await db.users.insert_one(user); user["_id"] = result.inserted_id
-    send_email(email, "Welcome to Amma Home Foods", f"Hi {body.full_name},\n\nYour account has been created successfully.")
-    return {"access_token": _token_for(user), "user": _user_response(user)}
+    """Retired legacy signup route; all new accounts must verify email OTP."""
+    raise HTTPException(
+        status_code=410,
+        detail="Direct signup is disabled. Use the email OTP signup flow.",
+    )
 
 
 @router.post("/login")
