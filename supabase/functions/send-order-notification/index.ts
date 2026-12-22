@@ -103,9 +103,11 @@ Deno.serve(async (req) => {
     const smsConfigured = !!Deno.env.get("MSG91_API_KEY");
     return jsonResponse(200, {
       ok: true,
+      email: false,
+      sms: false,
       email_configured: emailConfigured,
       sms_configured: smsConfigured,
-      note: "Legacy notification endpoint; actual delivery is handled by the shared Amma Home Foods API.",
+      note: "Legacy notification endpoint does not send messages; actual delivery is handled by the shared Amma Home Foods API.",
     }, origin);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
