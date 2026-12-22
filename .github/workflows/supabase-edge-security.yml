@@ -1,0 +1,29 @@
+name: Supabase Edge Function security checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-edge-security.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-edge-security.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: |
+          deno check supabase/functions/create-razorpay-order/index.ts
+          deno check supabase/functions/verify-razorpay-payment/index.ts
+          deno check supabase/functions/send-order-notification/index.ts
