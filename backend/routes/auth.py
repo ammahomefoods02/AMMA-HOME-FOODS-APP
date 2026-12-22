@@ -29,14 +29,14 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^\d{6}$")
-    new_password: str = Field(min_length=6, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 class SendSignupOtpRequest(BaseModel):
     full_name: str
     email: EmailStr
     phone: str = Field(pattern=r"^[6-9]\d{9}$")
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
 
 
 class VerifySignupOtpRequest(BaseModel):
@@ -83,6 +83,7 @@ def _token_for(user: dict) -> str:
         "email": data["email"],
         "role": data["role"],
         "jti": uuid.uuid4().hex,
+        "token_version": int(user.get("token_version", 0) or 0),
     })
 
 
@@ -147,29 +148,14 @@ async def logout(authorization: str | None = Header(None)):
     return {"message": "Signed out"}
 
 
-@router.post("/signup")
+@router.post("/signup", include_in_schema=False)
 @limiter.limit("5/minute")
 async def signup(request: Request, body: UserSignup):
-    email = body.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(400, "Email already registered")
-    password_hash = pwd.hash(body.password)
-    user = {
-        "name": body.full_name.strip(),
-        "full_name": body.full_name.strip(),
-        "email": email,
-        "phone": body.phone,
-        "password_hash": password_hash,
-        "password": password_hash,
-        "provider": "email",
-        "is_verified": True,
-        "email_verified": True,
-        "role": "customer",
-        "created_at": datetime.now(timezone.utc),
-    }
-    result = await db.users.insert_one(user); user["_id"] = result.inserted_id
-    send_email(email, "Welcome to Amma Home Foods", f"Hi {body.full_name},\n\nYour account has been created successfully.")
-    return {"access_token": _token_for(user), "user": _user_response(user)}
+    """Retired legacy signup route; new registrations must verify email OTP."""
+    raise HTTPException(
+        status_code=410,
+        detail="Direct signup is disabled. Use the email OTP signup flow.",
+    )
 
 
 @router.post("/login")
@@ -361,7 +347,10 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
     new_hash = pwd.hash(body.new_password)
     await db.users.update_one(
         {"email": email},
-        {"$set": {"password_hash": new_hash, "password": new_hash}},
+        {
+            "$set": {"password_hash": new_hash, "password": new_hash},
+            "$inc": {"token_version": 1},
+        },
     )
     send_email(email, "Password changed - Amma Home Foods", "Your password has been changed successfully.")
     return {"message": "Password updated successfully"}
