@@ -45,6 +45,33 @@ def jsonable(value):
     return value
 
 
+SAFE_CUSTOMER_FIELDS = {
+    "_id",
+    "name",
+    "full_name",
+    "email",
+    "phone",
+    "role",
+    "created_at",
+    "createdAt",
+    "updated_at",
+    "updatedAt",
+    "status",
+    "is_active",
+    "email_verified",
+    "phone_verified",
+}
+
+
+def safe_customer(user: dict) -> dict:
+    """Return only customer profile fields intended for the admin UI."""
+    return jsonable({
+        key: value
+        for key, value in user.items()
+        if key in SAFE_CUSTOMER_FIELDS
+    })
+
+
 def normalize_order(o: dict):
     shipping = o.get("shipping") or {}
     return jsonable({
@@ -204,7 +231,7 @@ async def customers(admin: dict = Depends(get_admin_user)):
         uid = str(u.get("_id"))
         orders_count = await db.orders.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
         addresses_count = await db.addresses.count_documents({"$or": [{"user_id": uid}, {"email": str(u.get("email") or "").lower()}]})
-        result.append({**jsonable(u), "orders_count": orders_count, "addresses_count": addresses_count})
+        result.append({**safe_customer(u), "orders_count": orders_count, "addresses_count": addresses_count})
     return result
 
 
@@ -215,7 +242,15 @@ async def customer_detail(customer_id: str, admin: dict = Depends(get_admin_user
     if not user: raise HTTPException(404, "Customer not found")
     email = str(user.get("email") or "").strip().lower(); uid = str(user.get("_id"))
     orders = [normalize_order(o) async for o in db.orders.find({"$or": [{"user_id": uid}, {"user_id": user.get("_id")}, {"email": email}]}).sort("created_at", -1)]
-    user = jsonable(user); user.pop("password", None); user.pop("password_hash", None); user["orders"] = orders; user["order_count"] = len(orders); user["total_spent"] = sum(float(o.get("total_amount") or o.get("total") or 0) for o in orders if str(o.get("payment_status")).lower() == "paid"); return user
+    customer = safe_customer(user)
+    customer["orders"] = orders
+    customer["order_count"] = len(orders)
+    customer["total_spent"] = sum(
+        float(o.get("total_amount") or o.get("total") or 0)
+        for o in orders
+        if str(o.get("payment_status")).lower() == "paid"
+    )
+    return customer
 
 
 @router.get("/products")
@@ -244,7 +279,10 @@ async def set_delivery_settings(payload: dict = Body(...), admin: dict = Depends
 
 @router.get("/collection/{collection}")
 async def collection(collection: str, admin: dict = Depends(get_admin_user)):
-    allowed = {"addresses", "admins", "messages", "password_otps", "sessions", "signup_otps", "users", "campaigns", "email_logs"}
+    # Authentication records and user documents must never be exposed by
+    # the generic collection browser. Customer profiles have dedicated,
+    # explicitly sanitized endpoints above.
+    allowed = {"addresses", "messages", "campaigns", "email_logs"}
     if collection not in allowed:
         raise HTTPException(400, "Collection not available")
     return [jsonable(x) async for x in db[collection].find().sort([("created_at", -1), ("createdAt", -1)]).limit(500)]
