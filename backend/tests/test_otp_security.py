@@ -26,7 +26,7 @@ class FakeCollection:
             self.record = None
 
     async def insert_one(self, record):
-        self.record = dict(record)
+        self.record = {"_id": "otp-record", **dict(record)}
 
     async def find_one(self, query):
         r = self.record
