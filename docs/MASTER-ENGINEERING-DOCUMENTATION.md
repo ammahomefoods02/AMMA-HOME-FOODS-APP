@@ -519,7 +519,8 @@ This register records only evidence checked during the 2026-12-22 repository rev
 
 - Current Android `main` backend still contains a legacy `POST /auth/signup` route that creates a customer directly without the email-OTP flow. This route is not part of the shared Website API used by app v1.8, but the retained legacy Render service is still online; therefore it is a legacy-surface hardening issue, not proof that v1.8 currently calls that endpoint.
 - A focused repair is proposed in Android PR #43, based directly on current `main`: retire the legacy direct signup route with HTTP 410, add `Cache-Control: no-store` for auth responses, add Permissions-Policy, conditionally add HSTS when `BACKEND_URL` is HTTPS, and disable the obsolete X-XSS-Protection header.
-- PR #43 adds Python compilation and security-contract regression tests. GitHub Actions run `51163329897` completed successfully: Python compile and all discovered backend unit tests passed.
+- The focused Android PR #43 additionally enforces a minimum 8-character password for legacy email signup/reset and implements account `token_version` checks so a successful password reset invalidates previously issued legacy JWTs. This is separate from the shared Website API session system.
+- The latest PR #43 head `52bcd10d3b96718b842b5617f25c39ce5c940826` passed the new backend security-contract workflow `51163821001`: Python compilation and backend unittest discovery completed successfully.
 - PR #43 remains draft/open and is not deployed. Do not merge until code review confirms the legacy service's actual consumers and the backend response-header behavior.
 - The broad `<external-path path=".">` FileProvider scope remains an open native hardening item. No verified callsite was found in the source search; inspect the complete Android source and dependencies before narrowing it.
 - The manifest's coarse/fine location permissions remain pending callsite and product-feature justification.
