@@ -515,15 +515,19 @@ This register records only evidence checked during the 2026-12-22 repository rev
 
 ## 19. Security Review Update — 2026-12-23
 
-**Status: IN PROGRESS — NOT A SECURITY CERTIFICATION**
+**Status: CODE AND CI VERIFIED — MERGE / PRODUCTION VALIDATION PENDING**
 
-- Current Android `main` backend still contains a legacy `POST /auth/signup` route that creates a customer directly without the email-OTP flow. This route is not part of the shared Website API used by app v1.8, but the retained legacy Render service is still online; therefore it is a legacy-surface hardening issue, not proof that v1.8 currently calls that endpoint.
-- A focused repair is proposed in Android PR #44: retire the legacy direct signup route with HTTP 410, enforce 8-character password minimums, invalidate existing legacy JWTs after password reset using `token_version`, add `Cache-Control: no-store` for auth responses, add Permissions-Policy, conditionally add HSTS when `BACKEND_URL` is HTTPS, and disable the obsolete X-XSS-Protection header. It replaces closed/superseded PR #43.
-- PR #44 is open and unmerged; its branch needs synchronization with the documentation-only commits subsequently added to `main` before merging.
-- The refreshed PR #44 head `602d56d6bc5592f8c4d611deaa0b788321e9e4c4` passed Python compilation and backend unittest discovery in workflow `51164492019`.
-- PR #44 remains open and unmerged. Before deployment, confirm legacy service consumers and test OTP delivery, password reset, old-token rejection and response headers in a test environment.
-- The broad `<external-path path=".">` FileProvider scope remains an open native hardening item. No verified callsite was found in the source search; inspect the complete Android source and dependencies before narrowing it.
-- The manifest's coarse/fine location permissions remain pending callsite and product-feature justification.
-- The old Render service must remain available until all legacy integrations, webhooks and older app versions are verified as migrated. Do not suspend or delete it as part of this code-only audit.
+- Current security review PR: [#45](https://github.com/ammahomefoods02/AMMA-HOME-FOODS-APP/pull/45), based on the latest `main` at creation. Head: `a102341f76f986380c3ef6e1f1087eb303dbbf1a`.
+- The PR retires the legacy direct `POST /auth/signup` route with HTTP 410, raises legacy signup/reset password minimums to eight characters, increments account `token_version` on password reset, checks token version on authenticated requests, adds auth `Cache-Control: no-store`, Permissions-Policy and conditional HSTS, and disables the obsolete X-XSS-Protection auditor.
+- The Android signup and password-reset screens now enforce the eight-character minimum.
+- Android backend security-contract workflow `51166413114` passed, including frontend dependency install/build, backend compilation and the security-contract unit tests.
+- Existing App CI workflow `51166413100` passed: dependency audit step, lint, frontend tests, production frontend build and backend Python syntax checks.
+- Existing legacy backend OTP/security tests workflow `51166413049` passed.
+- Production API health and credentialed CORS smoke checks `51166413181` passed. Its post-deployment frontend verification step was skipped because this was a pull request, not a deployment.
+- Current v1.8 source defaults to `https://api.ammahomepickles.in/api` and uses the shared Website email-OTP signup endpoints. The legacy direct-signup route belongs to the separate Render backend. Compatibility with older installed app versions or external integrations has not been proven.
+- PR #43 and intermediate PR #44 are closed as superseded. PR #45 remains open and unmerged.
+- Merging to `main` can trigger the Cloudflare Worker workflow that builds and deploys the production frontend. Do not treat a successful PR build as a production deployment or as physical-device verification.
+- The broad `<external-path path=".">` FileProvider scope remains an open native hardening item. The manifest's coarse/fine location permissions also require callsite and feature justification.
+- Keep the existing Render service available until older app versions and integrations are confirmed migrated. Verify OTP delivery, password reset, token invalidation, order/payment/shipping flows and physical-device behavior before declaring end-to-end completion.
 
-**Evidence boundary:** CI passing and source inspection do not verify physical Android behavior, live OTP delivery, payment, shipment, production secrets, hosting controls or customer migration. No deployment, live transaction or customer-data change was performed.
+**Evidence boundary:** CI and source review are not a production security certification. No live customer data, payment transaction, provider secret or hosting setting was changed.
