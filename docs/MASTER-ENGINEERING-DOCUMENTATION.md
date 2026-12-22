@@ -515,19 +515,18 @@ This register records only evidence checked during the 2026-12-22 repository rev
 
 ## 19. Security Review Update — 2026-12-23
 
-**Status: CODE AND CI VERIFIED — MERGE / PRODUCTION VALIDATION PENDING**
+**Status: CODE AND CI VERIFIED — MERGE HELD FOR LEGACY CLIENT COMPATIBILITY**
 
-- Current security review PR: [#45](https://github.com/ammahomefoods02/AMMA-HOME-FOODS-APP/pull/45), based on the latest `main` at creation. Head: `a102341f76f986380c3ef6e1f1087eb303dbbf1a`.
-- The PR retires the legacy direct `POST /auth/signup` route with HTTP 410, raises legacy signup/reset password minimums to eight characters, increments account `token_version` on password reset, checks token version on authenticated requests, adds auth `Cache-Control: no-store`, Permissions-Policy and conditional HSTS, and disables the obsolete X-XSS-Protection auditor.
-- The Android signup and password-reset screens now enforce the eight-character minimum.
-- Android backend security-contract workflow `51166413114` passed, including frontend dependency install/build, backend compilation and the security-contract unit tests.
-- Existing App CI workflow `51166413100` passed: dependency audit step, lint, frontend tests, production frontend build and backend Python syntax checks.
-- Existing legacy backend OTP/security tests workflow `51166413049` passed.
-- Production API health and credentialed CORS smoke checks `51166413181` passed. Its post-deployment frontend verification step was skipped because this was a pull request, not a deployment.
-- Current v1.8 source defaults to `https://api.ammahomepickles.in/api` and uses the shared Website email-OTP signup endpoints. The legacy direct-signup route belongs to the separate Render backend. Compatibility with older installed app versions or external integrations has not been proven.
-- PR #43 and intermediate PR #44 are closed as superseded. PR #45 remains open and unmerged.
-- Merging to `main` can trigger the Cloudflare Worker workflow that builds and deploys the production frontend. Do not treat a successful PR build as a production deployment or as physical-device verification.
+- Current security review PR: [#46](https://github.com/ammahomefoods02/AMMA-HOME-FOODS-APP/pull/46), based on the latest `main` at creation. Head: `ce1f5aad99052aff7879bceb078c2af3fbaa2f00`.
+- The PR retires legacy direct `POST /auth/signup` with HTTP 410; enforces eight-character password minimums in the legacy backend models and signup/reset UI; increments account `token_version` on reset and checks it during JWT authentication; adds auth `Cache-Control: no-store`, Permissions-Policy and conditional HSTS; and disables the obsolete X-XSS-Protection auditor.
+- Android backend security-contract workflow `51167787328` passed, including frontend install/build, backend compilation and security regression tests.
+- Existing App CI workflow `51167786965` passed: dependency audit, lint, frontend tests, production frontend build and backend syntax checks.
+- Existing legacy backend OTP/security tests workflow `51167786968` passed.
+- Production API health and credentialed CORS smoke checks `51167786934` passed. Its post-deployment frontend verification step was skipped because this was a pull request, not a deployment.
+- Current v1.8 source defaults to `https://api.ammahomepickles.in/api` and uses the shared Website email-OTP signup endpoints. The direct signup route being retired belongs to the separate legacy Render backend. Compatibility with older installed app versions or external integrations has not been proven.
+- PR #43, #44 and #45 are closed as superseded. PR #46 remains open and unmerged pending confirmation that no older app release or integration still calls the legacy direct-signup route.
+- Merging to `main` can trigger the Cloudflare Worker workflow that builds and deploys the production frontend. The existing Render service must remain available until older app versions and integrations are confirmed migrated.
 - The broad `<external-path path=".">` FileProvider scope remains an open native hardening item. The manifest's coarse/fine location permissions also require callsite and feature justification.
-- Keep the existing Render service available until older app versions and integrations are confirmed migrated. Verify OTP delivery, password reset, token invalidation, order/payment/shipping flows and physical-device behavior before declaring end-to-end completion.
+- Before declaring Android end-to-end complete, verify OTP delivery, password reset, token invalidation, order/payment/shipping flows and physical-device behavior in a controlled test environment.
 
-**Evidence boundary:** CI and source review are not a production security certification. No live customer data, payment transaction, provider secret or hosting setting was changed.
+**Evidence boundary:** CI and source review are not production security certification. No live customer data, payment transaction, provider secret or hosting setting was changed.
