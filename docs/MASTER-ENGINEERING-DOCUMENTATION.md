@@ -472,3 +472,41 @@ When changing the app:
 - Keep release tags immutable and preserve old APK artifacts.
 
 **End of app master engineering documentation.**
+
+
+---
+
+## 18. Security Audit Close-out Register — 2026-12-22
+
+**Status: IN PROGRESS — NOT A SECURITY CERTIFICATION**
+
+This register records only evidence checked during the 2026-12-22 repository review. It distinguishes source/CI evidence from device and production verification.
+
+### 18.1 Verified repository evidence
+- Reviewed current `main` baseline: `b28aa71cf0980d3ddebf0622fab433ec7745b9b1`.
+- App v1.8 uses the shared API default `https://api.ammahomepickles.in/api`; do not redirect it to the legacy Render backend without a separately approved migration.
+- Browser sessions use the Website API cookie/CSRF contract. Native Android requests use a bearer token obtained from the SecureToken Capacitor plugin.
+- The native SecureToken plugin encrypts the stored access token using AES-GCM with an AndroidKeyStore-managed key. This is source review only; physical-device behavior still needs validation.
+- The manifest sets `usesCleartextTraffic=false` and `allowBackup=false`; FileProvider is not exported and requires URI grants.
+- The current FileProvider paths XML includes a broad external-storage root (`<external-path path=".">`). Confirm every provider callsite and narrow this to the minimum required directories before treating file sharing as hardened.
+- The manifest requests coarse and fine location permissions. Confirm that a current user-facing feature requires them and remove unused permissions only after checking all native and plugin callsites.
+- Main-branch CI evidence for `b28aa71cf0980d3ddebf0622fab433ec7745b9b1`: App CI, production API smoke checks, Supabase Edge Function security checks and Cloudflare Worker workflow all completed successfully (run IDs `51087710415`, `51087710559`, `51087710572`, `51087710712`).
+- Android security PR #18 is not safe to merge as-is: it is 31 commits ahead and 27 behind current main and has diverged.
+
+### 18.2 Required before audit closure
+1. Review every Android native plugin, exported component, deep link, intent filter, FileProvider callsite and URI grant.
+2. Confirm permission necessity and runtime consent behavior, especially location and notifications.
+3. Test token creation, encrypted persistence, retrieval, corruption/key invalidation, logout clearing and expiry on supported Android versions/devices.
+4. Test app update over the existing v1.8 installation using the production signing certificate; do not uninstall customer installations as a test.
+5. Exercise signup OTP, login, Google login, password reset, session restoration/expiry, logout and admin TOTP against test accounts.
+6. Verify checkout quote, COD pending state, Razorpay test payments/reconciliation, order ownership, invoice access, tracking privacy and push registration.
+7. Verify legal PDF rendering, external links, deep links and notification navigation on physical devices.
+8. Reconcile only the still-relevant security changes from PR #18 into a fresh branch based on current main; do not merge the diverged branch directly.
+9. Re-run unit tests, production API smoke checks and Android build/signing verification after code changes.
+
+### 18.3 Deployment and evidence boundaries
+- No production deployment, release publication, signing-key access, provider-console change, payment transaction or customer-device inspection was performed as part of this register.
+- CI and source review do not prove the app is secure on every supported device or that production integrations work end to end.
+- Keep the existing v1.8 release immutable; use a new versionCode and preserve the production signing certificate for any future update.
+- Never put signing keys, API secrets, customer records or payment data in this document.
+
