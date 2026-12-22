@@ -29,7 +29,7 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^\d{6}$")
-    new_password: str = Field(min_length=6, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 class SendSignupOtpRequest(BaseModel):
@@ -83,6 +83,7 @@ def _token_for(user: dict) -> str:
         "email": data["email"],
         "role": data["role"],
         "jti": uuid.uuid4().hex,
+        "token_version": int(user.get("token_version", 0) or 0),
     })
 
 
@@ -346,7 +347,10 @@ async def reset_password(request: Request, body: ResetPasswordRequest):
     new_hash = pwd.hash(body.new_password)
     await db.users.update_one(
         {"email": email},
-        {"$set": {"password_hash": new_hash, "password": new_hash}},
+        {
+            "$set": {"password_hash": new_hash, "password": new_hash},
+            "$inc": {"token_version": 1},
+        },
     )
     send_email(email, "Password changed - Amma Home Foods", "Your password has been changed successfully.")
     return {"message": "Password updated successfully"}
