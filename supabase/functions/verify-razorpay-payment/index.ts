@@ -49,7 +49,9 @@ async function verifySignature(secret: string, orderId: string, paymentId: strin
   const bytes = signatureBytes(signature);
   if (!bytes) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  return crypto.subtle.verify("HMAC", key, bytes, new TextEncoder().encode(`${orderId}|${paymentId}`));
+  const signatureBuffer = new ArrayBuffer(bytes.length);
+  new Uint8Array(signatureBuffer).set(bytes);
+  return crypto.subtle.verify("HMAC", key, signatureBuffer, new TextEncoder().encode(`${orderId}|${paymentId}`));
 }
 
 Deno.serve(async (req) => {
