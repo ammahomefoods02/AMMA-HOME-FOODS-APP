@@ -32,5 +32,12 @@ class SecurityContractTests(unittest.TestCase):
         self.assertIn('response.headers["Permissions-Policy"]', self.app_source)
         self.assertIn('response.headers["Strict-Transport-Security"]', self.app_source)
 
+    def test_password_reset_invalidates_existing_jwts(self):
+        self.assertIn('"$inc": {"token_version": 1}', self.auth_source)
+        self.assertIn('"token_version": int(user.get("token_version", 0) or 0)', self.auth_source)
+        middleware = (ROOT / "backend" / "middleware" / "auth_middleware.py").read_text(encoding="utf-8")
+        self.assertIn('payload.get("token_version", 0)', middleware)
+        self.assertIn('account.get("token_version", 0)', middleware)
+
 if __name__ == "__main__":
     unittest.main()
