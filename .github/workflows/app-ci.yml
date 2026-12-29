@@ -66,7 +66,7 @@ jobs:
             -alias androiddebugkey \
             -keypass android \
             -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
+            -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -noprompt
       - name: Configure preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
