@@ -47,7 +47,8 @@ export default function ProductCard({
       >
         <div className="relative h-[92px] w-[92px] overflow-hidden rounded-[1.4rem] border border-white bg-white shadow-[0_10px_25px_rgba(38,72,50,0.10)]">
           <img
-            src={product.image}
+            src={product.image || "/placeholder.svg"}
+            onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/placeholder.svg"; }}
             alt={product.name}
             className="h-full w-full object-cover"
             loading="lazy"
@@ -74,7 +75,8 @@ export default function ProductCard({
       >
         <div className="premium-image relative h-40 overflow-hidden">
           <img
-            src={product.image}
+            src={product.image || "/placeholder.svg"}
+            onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/placeholder.svg"; }}
             alt={product.name}
             className="h-full w-full object-cover"
             loading="lazy"
