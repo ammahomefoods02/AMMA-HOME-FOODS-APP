@@ -39,9 +39,9 @@ export default function Signup() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8 || password.length > 72) {
       toast({
-        title: "Password must be at least 6 characters",
+        title: "Password must be between 8 and 72 characters",
         variant: "destructive",
       });
       return;
@@ -201,11 +201,12 @@ export default function Signup() {
 
                   <input
                     type={showPw ? "text" : "password"}
-                    placeholder="Minimum 6 characters"
+                    placeholder="8–72 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={6}
+                    minLength={8}
+                    maxLength={72}
                     className="min-h-[54px] w-full bg-transparent text-sm text-[#293a30] outline-none"
                   />
 
