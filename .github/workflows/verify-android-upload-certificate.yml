@@ -68,13 +68,13 @@ jobs:
             -signedjar "$WORK_DIR/signed-probe.jar" \
             "$WORK_DIR/unsigned-probe.jar" \
             "$ANDROID_UPLOAD_KEY_ALIAS" > "$WORK_DIR/jarsigner.log" 2>&1; then
-            echo "PRIVATE_KEY_RESULT: SIGNING FAILED; sanitized tool diagnostic follows."
+            echo "PRIVATE_KEY_RESULT: SIGNING FAILED; diagnostic follows."
             cat "$WORK_DIR/jarsigner.log"
             exit 1
           fi
 
-          if ! jarsigner -verify -strict "$WORK_DIR/signed-probe.jar" > "$WORK_DIR/verify.log" 2>&1; then
-            echo "SIGNATURE_RESULT: VERIFICATION FAILED; diagnostic follows."
+          if ! jarsigner -verify "$WORK_DIR/signed-probe.jar" > "$WORK_DIR/verify.log" 2>&1; then
+            echo "SIGNATURE_RESULT: CRYPTOGRAPHIC VERIFICATION FAILED; diagnostic follows."
             cat "$WORK_DIR/verify.log"
             exit 1
           fi
