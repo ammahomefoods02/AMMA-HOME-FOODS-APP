@@ -110,7 +110,7 @@ jobs:
         run: python -m compileall -q backend
 
   refresh-security-dependencies:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/forgot-password-api-contract-2026-12-29'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/forgot-password-api-contract-2026-12-29'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
