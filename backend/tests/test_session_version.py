@@ -13,8 +13,10 @@ class TokenVersionTests(unittest.TestCase):
         self.assertTrue(token_version_matches(1, 1))
 
     def test_invalid_versions_fail_closed(self):
-        self.assertFalse(token_version_matches("not-a-version", 0))
-        self.assertFalse(token_version_matches(0, "not-a-version"))
+        for invalid in ("not-a-version", "1", 1.0, 1.5, True, -1):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(token_version_matches(invalid, 0))
+                self.assertFalse(token_version_matches(0, invalid))
 
 
 if __name__ == "__main__":
