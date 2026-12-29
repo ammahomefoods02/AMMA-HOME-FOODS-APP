@@ -1,4 +1,4 @@
-name: Build Signed Android v1.9 APK
+name: Build Signed Android v1.10 APK
 
 on:
   workflow_dispatch:
@@ -12,13 +12,13 @@ concurrency:
 
 jobs:
   build-signed-release:
-    name: Build and verify production-signed v1.9 APK
+    name: Build and verify production-signed v1.10 APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       EXPECTED_APPLICATION_ID: com.ammahomepickles.app
-      EXPECTED_VERSION_CODE: "13"
-      EXPECTED_VERSION_NAME: "1.9"
+      EXPECTED_VERSION_CODE: "14"
+      EXPECTED_VERSION_NAME: "1.10"
       EXPECTED_CERT_SHA256: "5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
     steps:
       - name: Checkout source
@@ -179,7 +179,7 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           BADGING="$("$AAPT" dump badging "$APK_PATH")"
           printf '%s\n' "$BADGING" | grep -F "package: name='$EXPECTED_APPLICATION_ID' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'" >/dev/null || {
-            echo "APK package ID or version does not match the expected v1.9 release."
+            echo "APK package ID or version does not match the expected v1.10 release."
             printf '%s\n' "$BADGING" | head -n 3
             exit 1
           }
@@ -199,7 +199,7 @@ jobs:
       - name: Upload signed APK artifact (not a GitHub Release)
         uses: actions/upload-artifact@v4
         with:
-          name: amma-home-foods-android-v1.9-signed-apk
+          name: amma-home-foods-android-v1.10-signed-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
