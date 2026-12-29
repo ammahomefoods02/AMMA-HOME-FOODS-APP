@@ -11,27 +11,29 @@ permissions:
 
 jobs:
   verify-upload-certificate:
-    name: Compare upload certificate with installed v1.8
+    name: Verify installed v1.8 identity and private-key signing access
     runs-on: ubuntu-latest
     steps:
-      - name: Verify certificate fingerprint without exposing signing secrets
+      - name: Verify certificate and perform temporary signing test
         shell: bash
         env:
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           set +x
 
-          if [[ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" || -z "$ANDROID_UPLOAD_STORE_PASSWORD" || -z "$ANDROID_UPLOAD_KEY_ALIAS" ]]; then
+          if [[ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" || -z "$ANDROID_UPLOAD_STORE_PASSWORD" || -z "$ANDROID_UPLOAD_KEY_ALIAS" || -z "$ANDROID_UPLOAD_KEY_PASSWORD" ]]; then
             echo "VERIFICATION_ERROR: one or more required signing secrets are unavailable."
             exit 1
           fi
 
-          KEYSTORE_FILE="$RUNNER_TEMP/android-upload-verification.jks"
+          WORK_DIR="$(mktemp -d "$RUNNER_TEMP/android-signing-test.XXXXXX")"
+          KEYSTORE_FILE="$WORK_DIR/upload-keystore.jks"
           cleanup() {
-            rm -f "$KEYSTORE_FILE"
+            rm -rf "$WORK_DIR"
           }
           trap cleanup EXIT
 
@@ -47,20 +49,26 @@ jobs:
             tr -d ':[:space:]' |
             tr '[:lower:]' '[:upper:]'
           )"
-
           EXPECTED_FINGERPRINT="5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
 
-          if [[ -z "$ACTUAL_FINGERPRINT" ]]; then
-            echo "VERIFICATION_ERROR: certificate fingerprint could not be read."
+          if [[ -z "$ACTUAL_FINGERPRINT" || "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "CERTIFICATE_RESULT: NO MATCH"
             exit 1
           fi
+          echo "CERTIFICATE_RESULT: MATCH"
 
-          echo "Installed v1.8 certificate fingerprint: $EXPECTED_FINGERPRINT"
-          echo "GitHub upload certificate fingerprint:  $ACTUAL_FINGERPRINT"
+          mkdir "$WORK_DIR/input"
+          printf 'Amma Home Foods temporary signing verification.\n' > "$WORK_DIR/input/probe.txt"
+          jar --create --file "$WORK_DIR/unsigned-probe.jar" -C "$WORK_DIR/input" .
 
-          if [[ "$ACTUAL_FINGERPRINT" == "$EXPECTED_FINGERPRINT" ]]; then
-            echo "RESULT: MATCH"
-          else
-            echo "RESULT: NO MATCH"
-            exit 1
-          fi
+          jarsigner \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$ANDROID_UPLOAD_STORE_PASSWORD" \
+            -keypass "$ANDROID_UPLOAD_KEY_PASSWORD" \
+            -signedjar "$WORK_DIR/signed-probe.jar" \
+            "$WORK_DIR/unsigned-probe.jar" \
+            "$ANDROID_UPLOAD_KEY_ALIAS" > "$WORK_DIR/jarsigner.log" 2>&1
+
+          jarsigner -verify -strict "$WORK_DIR/signed-probe.jar" > /dev/null 2>&1
+          echo "PRIVATE_KEY_RESULT: SIGNING AND SIGNATURE VERIFICATION PASSED"
+          echo "RESULT: FULL SIGNING CREDENTIALS VERIFIED"
