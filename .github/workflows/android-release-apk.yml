@@ -105,7 +105,26 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Validate Google OAuth build configuration
+        shell: bash
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_GOOGLE_CLIENT_ID//[[:space:]]/}" ]]; then
+            echo "Missing GitHub Actions repository variable VITE_GOOGLE_CLIENT_ID."
+            echo "Add the existing Google OAuth Web Client ID under Settings > Secrets and variables > Actions > Variables."
+            exit 1
+          fi
+          if [[ ! "$VITE_GOOGLE_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "VITE_GOOGLE_CLIENT_ID does not match the expected Google OAuth client ID format."
+            exit 1
+          fi
+          echo "Google OAuth client ID is configured."
+
       - name: Build production web assets
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
         run: npm run build
 
       - name: Sync Capacitor Android project
