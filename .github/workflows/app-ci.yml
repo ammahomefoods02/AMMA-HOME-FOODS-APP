@@ -110,8 +110,11 @@ jobs:
         run: python -m compileall -q backend
 
   refresh-security-dependencies:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/forgot-password-api-contract-2026-12-29'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/forgot-password-api-contract-2026-12-29' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -124,15 +127,14 @@ jobs:
         run: npm install jsdom@31.3.0 --save-dev --save-exact
       - name: Apply compatible security updates
         run: npm audit fix
-      - name: Capture remaining audit report
-        continue-on-error: true
-        run: npm audit --json > npm-audit.json
-      - name: Upload refreshed package files
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-security-dependency-lockfile
-          path: |
-            package.json
-            package-lock.json
-            npm-audit.json
-          if-no-files-found: error
+      - name: Commit refreshed security lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes to commit."
+            exit 0
+          fi
+          git commit -m "security: update vulnerable npm dependencies"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
