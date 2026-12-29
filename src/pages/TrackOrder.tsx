@@ -75,80 +75,22 @@ type TrackingResult = {
 
 
 const stages = [
-  {
-    key: "awb_assigned",
-    label: "AWB Assigned",
-  },
-  {
-    key: "picked_up",
-    label: "Picked Up",
-  },
-  {
-    key: "in_transit",
-    label: "In Transit",
-  },
-  {
-    key: "reached_destination",
-    label: "Destination Hub",
-  },
-  {
-    key: "out_for_delivery",
-    label: "Out for Delivery",
-  },
-  {
-    key: "delivered",
-    label: "Delivered",
-  },
+  { key: "awb_assigned", label: "AWB Assigned" },
+  { key: "picked_up", label: "Picked Up" },
+  { key: "in_transit", label: "In Transit" },
+  { key: "reached_destination", label: "Destination Hub" },
+  { key: "out_for_delivery", label: "Out for Delivery" },
+  { key: "delivered", label: "Delivered" },
 ] as const;
 
 
-function normalizeStage(
-  status?: string
-) {
-  const value = String(
-    status || ""
-  )
-    .trim()
-    .toLowerCase();
-
-  if (
-    value.includes("delivered")
-  ) {
-    return "delivered";
-  }
-
-  if (
-    value.includes(
-      "out for delivery"
-    ) ||
-    value.includes("ofd")
-  ) {
-    return "out_for_delivery";
-  }
-
-  if (
-    value.includes(
-      "destination"
-    ) ||
-    value.includes("rad")
-  ) {
-    return "reached_destination";
-  }
-
-  if (
-    value.includes("transit") ||
-    value.includes("shipped")
-  ) {
-    return "in_transit";
-  }
-
-  if (
-    value.includes("picked") ||
-    value.includes("pickup")
-  ) {
-    return "picked_up";
-  }
-
+function normalizeStage(status?: string) {
+  const value = String(status || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (value.includes("delivered")) return "delivered";
+  if (value.includes("out for delivery") || value === "ofd") return "out_for_delivery";
+  if (value.includes("destination") || value.includes("reached hub")) return "reached_destination";
+  if (value.includes("transit") || value === "shipped" || value.includes("in transit")) return "in_transit";
+  if (value.includes("picked") || value.includes("pickup done") || value === "pickup") return "picked_up";
   return "awb_assigned";
 }
 
@@ -237,23 +179,38 @@ export default function TrackOrder() {
           throw new Error("No matching shipment was found in your account. Check the AWB or order number.");
         }
 
-        const events = Array.isArray(order.tracking_history)
-          ? order.tracking_history
-          : Array.isArray(order.status_history)
-          ? order.status_history
-          : [];
+        const trackingEvents = Array.isArray(order.tracking_history) ? order.tracking_history : [];
+        const orderEvents = Array.isArray(order.status_history) ? order.status_history : [];
+        const seenEvents = new Set<string>();
+        const events = [...trackingEvents, ...orderEvents]
+          .filter((event: ApiTrackingActivity) => {
+            const key = [
+              String(event.status || event.activity || ""),
+              String(event.date || event.at || ""),
+              String(event.location || ""),
+            ].join("|");
+            if (seenEvents.has(key)) return false;
+            seenEvents.add(key);
+            return true;
+          })
+          .sort((a: ApiTrackingActivity, b: ApiTrackingActivity) => {
+            const aTime = new Date(String(a.date || a.at || "")).getTime() || 0;
+            const bTime = new Date(String(b.date || b.at || "")).getTime() || 0;
+            return bTime - aTime;
+          });
 
+        const currentStatus = String(order.shiprocket_status || order.status || "");
         setTracking({
           success: true,
           order_number: String(order.order_number || ""),
           awb_code: String(order.awb_code || order.awb || value),
           courier_name: String(order.courier_name || order.courier || ""),
-          status: String(order.shiprocket_status || order.status || ""),
-          current_status: String(order.shiprocket_status || order.status || ""),
+          status: currentStatus,
+          current_status: String(order.shiprocket_raw_status || currentStatus),
           current_location: String(order.current_location || order.tracking_location || ""),
           estimated_delivery: String(order.estimated_delivery || ""),
           last_update: String(order.last_tracking_update || order.updated_at || ""),
-          activities: events.map((event: ApiTrackingActivity) => ({
+          activities: events.slice(0, 50).map((event: ApiTrackingActivity) => ({
             activity: String(event.activity || event.status || "Order update"),
             location: String(event.location || ""),
             date: String(event.date || event.at || ""),
