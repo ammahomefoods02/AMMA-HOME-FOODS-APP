@@ -50,6 +50,7 @@ interface ApiTrackingOrder {
   courier_name?: unknown;
   courier?: unknown;
   shiprocket_status?: unknown;
+  shiprocket_raw_status?: unknown;
   status?: unknown;
   current_location?: unknown;
   tracking_location?: unknown;
