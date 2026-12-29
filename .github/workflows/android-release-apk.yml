@@ -53,7 +53,13 @@ jobs:
             echo "Android SDK manager was not found."
             exit 1
           fi
+          # sdkmanager may close stdin after accepting all licences. With pipefail
+          # enabled, yes can then report SIGPIPE even when sdkmanager succeeded.
+          # Disable pipefail only for this pipeline: -e still checks sdkmanager
+          # (the last command), then restore pipefail for subsequent commands.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Validate release signing secrets and prepare temporary keystore
