@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - release/live-app-integration
+      - fix/forgot-password-api-contract-2026-12-29
   pull_request:
     branches:
       - main
@@ -26,6 +27,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --audit-level=moderate
       - name: Report dependency audit findings
         run: |
           npm audit --json > npm-audit-report.json || true
@@ -40,6 +43,59 @@ jobs:
       - name: Build production frontend
         run: npm run build
 
+  android-debug-build:
+    name: Android debug APK build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Create temporary Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -noprompt
+      - name: Configure preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "Android SDK manager was not found on the GitHub runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build web assets
+        run: npm run build
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+      - name: Make Gradle wrapper executable
+        working-directory: android
+        run: chmod +x ./gradlew
+      - name: Assemble Android debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
   backend-syntax:
     name: Backend Python syntax
     runs-on: ubuntu-latest
@@ -52,3 +108,4 @@ jobs:
           python-version: "3.11"
       - name: Compile backend modules
         run: python -m compileall -q backend
+

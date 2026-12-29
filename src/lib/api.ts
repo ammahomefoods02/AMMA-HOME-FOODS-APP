@@ -6,13 +6,19 @@ import {
 } from "@/lib/secureToken";
 
 /* Website requests keep the HttpOnly cookie + CSRF contract.
- * Android uses a revocable 7-day Bearer token stored with Android Keystore.
+ * Android uses a revocable Bearer token stored with Android Keystore; admin sessions have a shorter expiry.
  * Never persist the native access token in localStorage.
  */
 const DEFAULT_API = "https://api.ammahomepickles.in/api";
-const configuredApi = String(import.meta.env.VITE_API_URL || DEFAULT_API)
+const rawApi = String(import.meta.env.VITE_API_URL || DEFAULT_API)
   .trim()
   .replace(/\/+$/, "");
+const unsafeProductionApi =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(rawApi) ||
+  /\.onrender\.com(?:\/|$)/i.test(rawApi);
+const configuredApi = import.meta.env.PROD && unsafeProductionApi
+  ? DEFAULT_API
+  : rawApi;
 
 export const API = configuredApi.endsWith("/api")
   ? configuredApi

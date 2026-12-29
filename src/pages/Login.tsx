@@ -16,6 +16,7 @@ import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { apiJson } from "@/lib/api";
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
@@ -23,7 +24,7 @@ const GOOGLE_CLIENT_ID =
 export default function Login() {
   const navigate = useNavigate();
 
-  const { login, googleLogin, refreshSession, user, loading: authLoading } = useAuth();
+  const { login, googleLogin, refreshSession, completeAdminSetup, verifyAdminTwoFactor, user, loading: authLoading } = useAuth();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -33,6 +34,13 @@ export default function Login() {
   const [googleInitState, setGoogleInitState] = useState<"loading" | "ready" | "error">("loading");
   const [googleInitError, setGoogleInitError] = useState<string | null>(null);
   const [checkingAdminSession, setCheckingAdminSession] = useState(false);
+  const [adminStep, setAdminStep] = useState<"none" | "setup" | "verify" | "recovery">("none");
+  const [adminSetupToken, setAdminSetupToken] = useState("");
+  const [adminChallengeToken, setAdminChallengeToken] = useState("");
+  const [adminQrDataUri, setAdminQrDataUri] = useState("");
+  const [adminTotpSecret, setAdminTotpSecret] = useState("");
+  const [adminCode, setAdminCode] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
   const completeGoogleLogin = async (idToken: string) => {
     try {
@@ -129,54 +137,87 @@ if (hasGoogleCallback) {
     }
   };
 
-  const handleLogin = async (
-    e: React.FormEvent
-  ) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (loading) {
-      return;
-    }
-
+    if (loading) return;
     setLoading(true);
 
     try {
-      const success = await login(
-        email,
-        password
-      );
-
-      if (success) {
-        toast({
-          title: "Welcome to Amma Home Foods!",
-        });
-
+      const result = await login(email, password);
+      if (result.status === "authenticated") {
+        toast({ title: "Welcome to Amma Home Foods!" });
         navigate("/home");
-      } else {
-        toast({
-          title: "Invalid credentials",
-          description:
-            "Check your email and password",
-          variant: "destructive",
-        });
+        return;
       }
-    } catch (error: unknown) {
-  console.error(
-    "Password login failed:",
-    error
-  );
 
-  toast({
-    title: "Login Failed",
-    description:
-      error instanceof Error
-        ? error.message
-        : "Unable to sign in.",
-    variant: "destructive",
-  });
+      if (result.status === "admin_2fa_required") {
+        setAdminChallengeToken(result.challengeToken);
+        setAdminCode("");
+        setAdminStep("verify");
+        toast({ title: "Administrator password accepted", description: "Complete the required authenticator verification." });
+        return;
+      }
+
+      setAdminSetupToken(result.setupToken);
+      const setup = await apiJson<{ qr_data_uri?: string; secret?: string }>("/auth/admin/2fa/setup", {
+        method: "POST",
+        body: JSON.stringify({ setup_token: result.setupToken }),
+      });
+      if (!setup.qr_data_uri || !setup.secret) {
+        throw new Error("The administrator 2FA setup could not be loaded. Please try again.");
+      }
+      setAdminQrDataUri(setup.qr_data_uri);
+      setAdminTotpSecret(setup.secret);
+      setAdminCode("");
+      setAdminStep("setup");
+      toast({ title: "Administrator 2FA setup required", description: "Set up the authenticator before opening the Admin dashboard." });
+    } catch (error: unknown) {
+      console.error("Password login failed:", error);
+      toast({
+        title: "Login Failed",
+        description: error instanceof Error ? error.message : "Unable to sign in.",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAdminCodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading || !adminCode.trim()) return;
+    setLoading(true);
+    try {
+      if (adminStep === "setup") {
+        const codes = await completeAdminSetup(adminSetupToken, adminCode.trim());
+        setRecoveryCodes(codes);
+        setAdminCode("");
+        setAdminStep("recovery");
+        toast({ title: "Authenticator enabled", description: "Save the recovery codes before continuing." });
+      } else if (adminStep === "verify") {
+        await verifyAdminTwoFactor(adminChallengeToken, adminCode.trim());
+        toast({ title: "Administrator verification successful" });
+        navigate("/admin", { replace: true });
+      }
+    } catch (error: unknown) {
+      toast({
+        title: "Administrator verification failed",
+        description: error instanceof Error ? error.message : "Unable to verify the authenticator code.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetAdminChallenge = () => {
+    setAdminStep("none");
+    setAdminSetupToken("");
+    setAdminChallengeToken("");
+    setAdminQrDataUri("");
+    setAdminTotpSecret("");
+    setAdminCode("");
+    setRecoveryCodes([]);
   };
 
   const handleGoogleLogin = async () => {
@@ -293,6 +334,7 @@ if (hasGoogleCallback) {
           <form
             onSubmit={handleLogin}
             className="p-5 sm:p-6"
+            style={{ display: adminStep === "none" ? "block" : "none" }}
           >
             <div className="space-y-4">
               <div>
@@ -440,6 +482,63 @@ if (hasGoogleCallback) {
               </div>
             </div>
           </form>
+          {adminStep !== "none" && (
+            <div className="space-y-4 p-5 sm:p-6">
+              {adminStep === "setup" && (
+                <div className="space-y-4 text-center">
+                  <h2 className="text-xl font-bold text-[#293a30]">Set up administrator 2FA</h2>
+                  <p className="text-sm leading-6 text-[#68756c]">Scan this QR code with your authenticator app. If scanning is unavailable, enter the setup key manually.</p>
+                  <img src={adminQrDataUri} alt="Administrator authenticator setup QR code" className="mx-auto h-52 w-52 rounded-2xl border border-[#e2e8df] bg-white p-3" />
+                  <div className="rounded-xl bg-[#f4f7f2] p-3 text-left">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#68756c]">Manual setup key</p>
+                    <code className="mt-1 block break-all text-sm text-[#293a30]">{adminTotpSecret}</code>
+                  </div>
+                  <p className="text-xs text-[#68756c]">Enter the current six-digit code from your authenticator to enable 2FA.</p>
+                </div>
+              )}
+              {adminStep === "verify" && (
+                <div className="space-y-2 text-center">
+                  <h2 className="text-xl font-bold text-[#293a30]">Verify administrator identity</h2>
+                  <p className="text-sm leading-6 text-[#68756c]">Enter the current authenticator code or an unused recovery code. The Admin dashboard remains locked until verification succeeds.</p>
+                </div>
+              )}
+              {adminStep === "setup" || adminStep === "verify" ? (
+                <form onSubmit={handleAdminCodeSubmit} className="space-y-4">
+                  <input
+                    type="text"
+                    inputMode="text"
+                    autoComplete="one-time-code"
+                    value={adminCode}
+                    onChange={(event) => setAdminCode(event.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16))}
+                    placeholder={adminStep === "setup" ? "6-digit authenticator code" : "Authenticator or recovery code"}
+                    maxLength={16}
+                    required
+                    className="min-h-[54px] w-full rounded-2xl border border-[#dfe5de] bg-[#fbfcf9] px-4 text-center text-lg font-semibold tracking-[0.16em] text-[#293a30] outline-none focus:border-[#78a183]"
+                  />
+                  <button type="submit" disabled={loading || !adminCode.trim()} className="min-h-[54px] w-full rounded-2xl bg-[#1f5b3a] font-semibold text-white disabled:opacity-60">
+                    {loading ? "Verifying..." : adminStep === "setup" ? "Enable 2FA and continue" : "Verify and open Admin"}
+                  </button>
+                </form>
+              ) : null}
+              {adminStep === "recovery" && (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-bold text-[#293a30]">Save your recovery codes</h2>
+                  <p className="text-sm leading-6 text-[#68756c]">These codes are shown only once. Store them securely. Each code can be used once if your authenticator is unavailable.</p>
+                  <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#f4f7f2] p-4">
+                    {recoveryCodes.map((code) => <code key={code} className="rounded-lg bg-white px-2 py-2 text-center text-sm font-semibold text-[#293a30]">{code}</code>)}
+                  </div>
+                  <button type="button" onClick={() => navigate("/admin", { replace: true })} className="min-h-[54px] w-full rounded-2xl bg-[#1f5b3a] font-semibold text-white">
+                    I saved my recovery codes — open Admin
+                  </button>
+                </div>
+              )}
+              {adminStep !== "recovery" && (
+                <button type="button" onClick={resetAdminChallenge} disabled={loading} className="w-full py-2 text-xs font-semibold text-[#39764d] disabled:opacity-60">
+                  Back to login
+                </button>
+              )}
+            </div>
+          )}
         </motion.section>
       </div>
     </div>

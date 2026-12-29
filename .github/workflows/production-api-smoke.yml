@@ -106,6 +106,56 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Website password-reset and native Android preflight after backend deployment
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          API_BASE: https://api.ammahomepickles.in/api
+        run: |
+          set -euo pipefail
+          check_preflight() {
+            local path="$1"
+            local origin="$2"
+            local method="$3"
+            local requested_headers="$4"
+            local headers
+            local status
+            headers="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 15 --dump-header "$headers" --output /dev/null --write-out '%{http_code}' --request OPTIONS "$API_BASE$path" --header "Origin: $origin" --header "Access-Control-Request-Method: $method" --header "Access-Control-Request-Headers: $requested_headers" || true)"
+            if ! python - "$headers" "$status" "$origin" "$method" "$requested_headers" <<'PY'
+          import sys
+          path, status, origin, method, requested = sys.argv[1:]
+          headers = {}
+          with open(path, encoding="latin-1") as stream:
+              for line in stream:
+                  if ":" in line:
+                      key, value = line.split(":", 1)
+                      headers[key.strip().lower()] = value.strip()
+          if status not in {"200", "204"}:
+              raise SystemExit(f"Unexpected preflight HTTP status: {status}")
+          if headers.get("access-control-allow-origin") != origin:
+              raise SystemExit("CORS did not echo the exact allowed origin.")
+          if headers.get("access-control-allow-credentials", "").lower() != "true":
+              raise SystemExit("Credentialed CORS is not enabled.")
+          methods = {item.strip().upper() for item in headers.get("access-control-allow-methods", "").split(",")}
+          if method.upper() not in methods:
+              raise SystemExit(f"CORS did not allow {method}.")
+          allowed = {item.strip().lower() for item in headers.get("access-control-allow-headers", "").split(",")}
+          missing = {item.strip().lower() for item in requested.split(",")} - allowed
+          if missing:
+              raise SystemExit("CORS did not allow requested headers: " + ", ".join(sorted(missing)))
+          PY
+            then
+              echo "Preflight failed for $origin $path (HTTP $status)."
+              sed -n '1,20p' "$headers"
+              rm -f "$headers"
+              return 1
+            fi
+            rm -f "$headers"
+            echo "Preflight passed: $origin $path"
+          }
+          check_preflight "/auth/forgot-password" "https://www.ammahomepickles.in" "POST" "content-type"
+          check_preflight "/auth/admin/2fa/verify" "https://localhost" "POST" "content-type,x-csrf-token"
+
       - name: Verify production App frontend after main deployment
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
