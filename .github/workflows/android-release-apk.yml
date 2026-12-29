@@ -1,0 +1,186 @@
+name: Build Signed Android v1.9 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-android-v1.9-build
+  cancel-in-progress: false
+
+jobs:
+  build-signed-release:
+    name: Build and verify production-signed v1.9 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPECTED_APPLICATION_ID: com.ammahomepickles.app
+      EXPECTED_VERSION_CODE: "13"
+      EXPECTED_VERSION_NAME: "1.9"
+      EXPECTED_CERT_SHA256: "5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "Android SDK manager was not found."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Validate release signing secrets and prepare temporary keystore
+        shell: bash
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" || -z "$ANDROID_UPLOAD_STORE_PASSWORD" || -z "$ANDROID_UPLOAD_KEY_ALIAS" || -z "$ANDROID_UPLOAD_KEY_PASSWORD" ]]; then
+            echo "One or more required Android release signing secrets are unavailable."
+            exit 1
+          fi
+
+          KEY_DIR="$RUNNER_TEMP/android-release-signing"
+          mkdir -p "$KEY_DIR"
+          chmod 700 "$KEY_DIR"
+          KEYSTORE_PATH="$KEY_DIR/upload-keystore.jks"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          keytool -list -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$ANDROID_UPLOAD_STORE_PASSWORD" \
+            -alias "$ANDROID_UPLOAD_KEY_ALIAS" > "$KEY_DIR/certificate.txt"
+
+          ACTUAL_CERT_SHA256="$(awk -F': ' '/SHA256:/{print $2; exit}' "$KEY_DIR/certificate.txt" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "Release keystore certificate does not match the installed app signing identity."
+            exit 1
+          fi
+
+          echo "ANDROID_UPLOAD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_STORE_PASSWORD=$ANDROID_UPLOAD_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_KEY_ALIAS=$ANDROID_UPLOAD_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_UPLOAD_KEY_PASSWORD=$ANDROID_UPLOAD_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Release signing certificate identity verified."
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build production web assets
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        working-directory: android
+        run: chmod +x ./gradlew
+
+      - name: Assemble signed release APK (retry transient Maven 429)
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle release build attempt ${attempt}/3"
+            log_file="$(mktemp)"
+            if ./gradlew assembleRelease --no-daemon 2>&1 | tee "$log_file"; then
+              rm -f "$log_file"
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|Too Many Requests|status code: 429' "$log_file"; then
+              echo "Release build failed for a reason other than Maven HTTP 429; not retrying."
+              rm -f "$log_file"
+              exit 1
+            fi
+            rm -f "$log_file"
+            if [[ "$attempt" -lt 3 ]]; then
+              delay=$((attempt * 30))
+              echo "Maven rate limit detected; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle release build remained rate-limited after three attempts."
+          exit 1
+
+      - name: Verify APK package, version, and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "$APK_PATH" ]]; then
+            echo "Expected signed release APK was not produced: $APK_PATH"
+            find android/app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          BADGING="$("$AAPT" dump badging "$APK_PATH")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='$EXPECTED_APPLICATION_ID' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'" >/dev/null || {
+            echo "APK package ID or version does not match the expected v1.9 release."
+            printf '%s\n' "$BADGING" | head -n 3
+            exit 1
+          }
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" > "$RUNNER_TEMP/apk-signature.txt"
+          ACTUAL_APK_CERT_SHA256="$(awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature.txt" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$ACTUAL_APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "Built APK signature does not match the installed app signing identity."
+            exit 1
+          fi
+
+          echo "APK_PACKAGE: $EXPECTED_APPLICATION_ID"
+          echo "APK_VERSION: $EXPECTED_VERSION_NAME ($EXPECTED_VERSION_CODE)"
+          echo "APK_SIGNING_CERTIFICATE: MATCH"
+          sha256sum "$APK_PATH"
+
+      - name: Upload signed APK artifact (not a GitHub Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: amma-home-foods-android-v1.9-signed-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/android-release-signing"
