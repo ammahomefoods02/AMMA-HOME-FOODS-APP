@@ -89,12 +89,37 @@ jobs:
         run: npm run build
       - name: Sync Capacitor Android project
         run: npx cap sync android
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Make Gradle wrapper executable
         working-directory: android
         run: chmod +x ./gradlew
-      - name: Assemble Android debug APK
+      - name: Assemble Android debug APK (retry transient Maven 429)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            log_file="$(mktemp)"
+            if ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee "$log_file"; then
+              rm -f "$log_file"
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|Too Many Requests|status code: 429' "$log_file"; then
+              echo "Build failed for a reason other than Maven HTTP 429; not retrying."
+              rm -f "$log_file"
+              exit 1
+            fi
+            rm -f "$log_file"
+            if [[ "$attempt" -lt 3 ]]; then
+              delay=$((attempt * 30))
+              echo "Maven Central rate limit detected; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle build still rate-limited after 3 attempts."
+          exit 1
 
   backend-syntax:
     name: Backend Python syntax
