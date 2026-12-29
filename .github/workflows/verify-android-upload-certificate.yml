@@ -61,14 +61,23 @@ jobs:
           printf 'Amma Home Foods temporary signing verification.\n' > "$WORK_DIR/input/probe.txt"
           jar --create --file "$WORK_DIR/unsigned-probe.jar" -C "$WORK_DIR/input" .
 
-          jarsigner \
+          if ! jarsigner \
             -keystore "$KEYSTORE_FILE" \
             -storepass "$ANDROID_UPLOAD_STORE_PASSWORD" \
             -keypass "$ANDROID_UPLOAD_KEY_PASSWORD" \
             -signedjar "$WORK_DIR/signed-probe.jar" \
             "$WORK_DIR/unsigned-probe.jar" \
-            "$ANDROID_UPLOAD_KEY_ALIAS" > "$WORK_DIR/jarsigner.log" 2>&1
+            "$ANDROID_UPLOAD_KEY_ALIAS" > "$WORK_DIR/jarsigner.log" 2>&1; then
+            echo "PRIVATE_KEY_RESULT: SIGNING FAILED; sanitized tool diagnostic follows."
+            cat "$WORK_DIR/jarsigner.log"
+            exit 1
+          fi
 
-          jarsigner -verify -strict "$WORK_DIR/signed-probe.jar" > /dev/null 2>&1
+          if ! jarsigner -verify -strict "$WORK_DIR/signed-probe.jar" > "$WORK_DIR/verify.log" 2>&1; then
+            echo "SIGNATURE_RESULT: VERIFICATION FAILED; diagnostic follows."
+            cat "$WORK_DIR/verify.log"
+            exit 1
+          fi
+
           echo "PRIVATE_KEY_RESULT: SIGNING AND SIGNATURE VERIFICATION PASSED"
           echo "RESULT: FULL SIGNING CREDENTIALS VERIFIED"
