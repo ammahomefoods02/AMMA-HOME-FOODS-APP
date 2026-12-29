@@ -90,6 +90,10 @@ export default function ForgotPassword() {
   };
 
   const resetPassword = async () => {
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      alert("Password must be between 8 and 72 characters.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       alert("Passwords do not match");
       return;
@@ -118,8 +122,10 @@ export default function ForgotPassword() {
 
   const canReset =
     otp.length === 6 &&
-    newPassword.length >= 6 &&
-    confirmPassword.length >= 6 &&
+    newPassword.length >= 8 &&
+    newPassword.length <= 72 &&
+    confirmPassword.length >= 8 &&
+    confirmPassword.length <= 72 &&
     newPassword === confirmPassword;
 
   return (
@@ -258,8 +264,11 @@ export default function ForgotPassword() {
                   <input
                     type={showPw ? "text" : "password"}
                     value={newPassword}
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="New password"
+                    placeholder="New password (8–72 characters)"
                     className="min-h-[54px] w-full bg-transparent text-sm outline-none"
                   />
 
@@ -282,6 +291,9 @@ export default function ForgotPassword() {
                   <input
                     type={showConfirmPw ? "text" : "password"}
                     value={confirmPassword}
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm new password"
                     className="min-h-[54px] w-full bg-transparent text-sm outline-none"
