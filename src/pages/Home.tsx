@@ -296,7 +296,7 @@ const categories = [
 
         {homeContent.enabled && homeContent.carousel_enabled && activePromo && (
           <div className="relative mt-4 h-52 overflow-hidden rounded-[1.8rem] border border-white/15 shadow-2xl">
-            <img key={activePromo.id} src={activePromo.image_url} alt={activePromo.title} className="absolute inset-0 h-full w-full object-cover" />
+            <img key={activePromo.id} src={activePromo.image_url || logo} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = logo; }} alt={activePromo.title} className="absolute inset-0 h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/10" />
             <div className="absolute inset-y-0 left-0 flex max-w-[76%] flex-col justify-center p-5">
               {activePromo.badge && <div className="flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-black/25 px-3 py-1.5 text-[10px] font-semibold text-[#f2d57d] backdrop-blur-xl">
