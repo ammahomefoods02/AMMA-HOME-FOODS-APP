@@ -115,9 +115,17 @@ interface AuthApiResponse {
   access_token?: string;
   csrf_token?: string;
   setup_required?: boolean;
+  setup_token?: string;
   requires_2fa?: boolean;
+  challenge_token?: string;
+  recovery_codes?: string[];
   phone?: string;
 }
+
+export type AuthLoginResult =
+  | { status: "authenticated" }
+  | { status: "admin_2fa_required"; challengeToken: string }
+  | { status: "admin_setup_required"; setupToken: string };
 
 interface AuthContextType {
   user: User | null;
@@ -129,7 +137,10 @@ interface AuthContextType {
   login: (
     email: string,
     password: string
-  ) => Promise<boolean>;
+  ) => Promise<AuthLoginResult>;
+
+  completeAdminSetup: (setupToken: string, code: string) => Promise<string[]>;
+  verifyAdminTwoFactor: (challengeToken: string, code: string) => Promise<void>;
 
   signup: (
     name: string,
@@ -515,14 +526,12 @@ export const AuthProvider: React.FC<{
           : profileResponse as Record<string, unknown>;
       const currentUser = saveUser(profile);
       if (currentUser.isAdmin) {
-        await clearAccessToken();
-        clearCsrfToken();
-        setUser(null);
+        // Admin identity is trusted only because /auth/me validated the
+        // existing cookie session or the revocable 2FA-issued mobile token.
+        // Admins do not use the customer order-history bootstrap.
         setOrders([]);
-        localStorage.removeItem("amma-user");
-        localStorage.removeItem("user");
-        localStorage.removeItem("amma-orders");
-        return null;
+        setOrdersError(null);
+        return currentUser;
       }
       await fetchOrders();
       return currentUser;
@@ -606,18 +615,25 @@ export const AuthProvider: React.FC<{
   const login = useCallback(async (
     email: string,
     password: string
-  ): Promise<boolean> => {
+  ): Promise<AuthLoginResult> => {
     authRequestVersion.current += 1;
     const data = await apiJson<AuthApiResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
 
-    if (data?.setup_required || data?.requires_2fa) {
-      throw new Error(
-        "This is an administrator account. Sign in through the existing Website Admin login and complete its 2FA verification, then return to the app."
-      );
+    // These short-lived tokens are kept only in the Login screen's memory.
+    // No administrator session is created until the existing 2FA endpoint
+    // verifies the authenticator or one-time recovery code.
+    if (data?.setup_required) {
+      if (!data.setup_token) throw new Error("The server did not return the administrator 2FA setup challenge.");
+      return { status: "admin_setup_required", setupToken: data.setup_token };
     }
+    if (data?.requires_2fa) {
+      if (!data.challenge_token) throw new Error("The server did not return the administrator 2FA challenge.");
+      return { status: "admin_2fa_required", challengeToken: data.challenge_token };
+    }
+
     const hasSession = Capacitor.isNativePlatform()
       ? Boolean(data?.access_token)
       : Boolean(data?.csrf_token);
@@ -625,14 +641,47 @@ export const AuthProvider: React.FC<{
       throw new Error("The server did not return a valid login session and account profile.");
     }
 
-    if (data.access_token) await setAccessToken(data.access_token);
-    const currentUser = saveUser(data.user);
-    if (currentUser.isAdmin) {
-      throw new Error("Administrator access requires Website Admin 2FA.");
+    const incomingUser = normalizeUser(data.user);
+    if (incomingUser.isAdmin) {
+      throw new Error("Administrator sign-in must complete the server's mandatory 2FA challenge.");
     }
+    if (data.access_token) await setAccessToken(data.access_token);
+    saveUser(data.user);
     await fetchOrders();
-    return true;
+    return { status: "authenticated" };
   }, [fetchOrders, saveUser]);
+
+  const persistAdminSession = useCallback(async (data: AuthApiResponse) => {
+    const hasSession = Capacitor.isNativePlatform()
+      ? Boolean(data.access_token)
+      : Boolean(data.csrf_token);
+    if (!data.user || !hasSession || !normalizeUser(data.user).isAdmin) {
+      throw new Error("The server did not return a verified administrator session.");
+    }
+    if (data.access_token) await setAccessToken(data.access_token);
+    saveUser(data.user);
+    setOrders([]);
+    setOrdersError(null);
+  }, [saveUser]);
+
+  const completeAdminSetup = useCallback(async (setupToken: string, code: string): Promise<string[]> => {
+    authRequestVersion.current += 1;
+    const data = await apiJson<AuthApiResponse>("/auth/admin/2fa/enable", {
+      method: "POST",
+      body: JSON.stringify({ setup_token: setupToken, code }),
+    });
+    await persistAdminSession(data);
+    return Array.isArray(data.recovery_codes) ? data.recovery_codes : [];
+  }, [persistAdminSession]);
+
+  const verifyAdminTwoFactor = useCallback(async (challengeToken: string, code: string): Promise<void> => {
+    authRequestVersion.current += 1;
+    const data = await apiJson<AuthApiResponse>("/auth/admin/2fa/verify", {
+      method: "POST",
+      body: JSON.stringify({ challenge_token: challengeToken, code }),
+    });
+    await persistAdminSession(data);
+  }, [persistAdminSession]);
 
   const googleLogin = useCallback(async (credential: string) => {
     authRequestVersion.current += 1;
@@ -740,6 +789,8 @@ export const AuthProvider: React.FC<{
         ordersLoading,
         ordersError,
         login,
+        completeAdminSetup,
+        verifyAdminTwoFactor,
         signup,
         googleLogin,
         logout,
