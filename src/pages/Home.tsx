@@ -37,7 +37,7 @@ const defaultHomeContent: HomeContent = {
   new_arrivals_enabled: true, new_arrivals_title: "Just Arrived",
   slides: [{
     id: "welcome-banner", type: "banner", enabled: true,
-    image_url: "https://www.ammahomepickles.in/assets/hero-pickles-BoanxIPh.jpg",
+    image_url: "https://www.ammahomepickles.in/logo.jpg",
     badge: "Loved by home-food lovers", title: "Homemade taste, beautifully packed.",
     subtitle: "Authentic Telangana flavours prepared with care.",
     cta_text: "Explore Pickles", target_path: "/pickles"
