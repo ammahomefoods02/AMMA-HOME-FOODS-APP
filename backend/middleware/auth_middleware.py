@@ -45,6 +45,7 @@ async def get_current_user(authorization: str | None = Header(None)) -> dict:
                 "phone": 1,
                 "role": 1,
                 "is_admin": 1,
+                "token_version": 1,
             },
         )
     except Exception:
@@ -52,6 +53,9 @@ async def get_current_user(authorization: str | None = Header(None)) -> dict:
 
     if not account:
         raise HTTPException(status_code=401, detail="Account no longer exists")
+    from utils.session_version import token_version_matches
+    if not token_version_matches(payload.get("token_version", 0), account.get("token_version", 0)):
+        raise HTTPException(status_code=401, detail="Session has been invalidated. Please sign in again.")
 
     email = str(account.get("email") or payload.get("email") or "").strip().lower()
     role = str(account.get("role") or payload.get("role") or "customer").strip().lower()

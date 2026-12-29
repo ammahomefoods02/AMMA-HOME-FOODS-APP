@@ -118,8 +118,8 @@ export default function ForgotPassword() {
 
   const canReset =
     otp.length === 6 &&
-    newPassword.length >= 6 &&
-    confirmPassword.length >= 6 &&
+    newPassword.length >= 8 &&
+    confirmPassword.length >= 8 &&
     newPassword === confirmPassword;
 
   return (
@@ -260,6 +260,7 @@ export default function ForgotPassword() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="New password"
+                    minLength={8}
                     className="min-h-[54px] w-full bg-transparent text-sm outline-none"
                   />
 
@@ -284,6 +285,7 @@ export default function ForgotPassword() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm new password"
+                    minLength={8}
                     className="min-h-[54px] w-full bg-transparent text-sm outline-none"
                   />
 
