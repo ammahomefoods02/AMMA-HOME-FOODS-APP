@@ -27,6 +27,23 @@ jobs:
           cache: npm
       - name: Regenerate lockfile with secure dependency overrides
         run: npm install --package-lock-only --ignore-scripts
+      - name: Refresh patched minimatch transitive lock entries
+        run: npm update minimatch --package-lock-only --ignore-scripts
+      - name: Verify no vulnerable minimatch lock entries remain
+        run: |
+          node <<'NODE'
+          const lock = require('./package-lock.json');
+          const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
+            if (!path.endsWith('/minimatch')) return false;
+            const match = String(pkg.version || '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+            return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
+          });
+          if (vulnerable.length) {
+            console.error('Vulnerable minimatch lock entries:', vulnerable.map(([path, pkg]) => `${path}: ${pkg.version}`).join('\\n'));
+            process.exit(1);
+          }
+          console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
+          NODE
       - name: Install dependencies
         run: npm ci
       - name: Audit dependencies (fail on any severity)
@@ -87,6 +104,23 @@ jobs:
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - name: Regenerate lockfile with secure dependency overrides
         run: npm install --package-lock-only --ignore-scripts
+      - name: Refresh patched minimatch transitive lock entries
+        run: npm update minimatch --package-lock-only --ignore-scripts
+      - name: Verify no vulnerable minimatch lock entries remain
+        run: |
+          node <<'NODE'
+          const lock = require('./package-lock.json');
+          const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
+            if (!path.endsWith('/minimatch')) return false;
+            const match = String(pkg.version || '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+            return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
+          });
+          if (vulnerable.length) {
+            console.error('Vulnerable minimatch lock entries:', vulnerable.map(([path, pkg]) => `${path}: ${pkg.version}`).join('\\n'));
+            process.exit(1);
+          }
+          console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
+          NODE
       - name: Install frontend dependencies
         run: npm ci
       - name: Audit dependencies (fail on any severity)
