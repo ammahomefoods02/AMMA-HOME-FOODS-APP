@@ -106,14 +106,14 @@
   "overrides": {
     "glob": {
       ".": "15.0.3",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "rimraf": {
       "glob": {
         ".": "15.0.3",
-        "minimatch": "11.0.10"
+        "minimatch": "11.0.31"
       }
     },
-    "tar": "8.1.7"
+    "tar": "8.2.1"
   }
 }
