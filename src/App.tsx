@@ -133,7 +133,7 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const checkLocationAccess = async () => {
+  const checkLocationAccess = useCallback(async () => {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !user?.id) return;
     try {
       const permission = await Geolocation.checkPermissions();
@@ -145,11 +145,11 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
       }
       setShowLocationPrompt(true);
       setLocationMessage("");
-    } catch (error) {
+    } catch {
       setShowLocationPrompt(true);
       setLocationMessage("Turn on your phone's Location setting, or continue by entering your delivery address manually.");
     }
-  };
+  }, [user?.id]);
 
   const requestLocationAccess = async () => {
     setLocationBusy(true);
@@ -173,11 +173,12 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user?.id || user.isAdmin || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+    if (!showFirstRunGuide) void checkLocationAccess();
     const stateListener = CapacitorApp.addListener("appStateChange", ({ isActive }) => {
       if (isActive && !showFirstRunGuide) void checkLocationAccess();
     });
     return () => { void stateListener.then((handle) => handle.remove()); };
-  }, [user?.id, user?.isAdmin, showFirstRunGuide]);
+  }, [user?.id, user?.isAdmin, showFirstRunGuide, checkLocationAccess]);
 
   useEffect(() => {
     // Create channels whose IDs match the FCM AndroidConfig channel_id values.
