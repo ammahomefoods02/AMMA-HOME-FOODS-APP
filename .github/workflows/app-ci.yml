@@ -29,6 +29,8 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Refresh patched minimatch transitive lock entries
         run: npm update minimatch --package-lock-only --ignore-scripts
+      - name: Apply compatible security updates to lockfile
+        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
@@ -106,6 +108,8 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Refresh patched minimatch transitive lock entries
         run: npm update minimatch --package-lock-only --ignore-scripts
+      - name: Apply compatible security updates to lockfile
+        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
