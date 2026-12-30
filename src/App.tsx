@@ -76,7 +76,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">Loading your secure session...</div>;
-  return user ? <Navigate to="/home" replace /> : <>{children}</>;
+  return user ? <Navigate to={user.isAdmin ? "/admin" : "/home"} replace /> : <>{children}</>;
 }
 
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
