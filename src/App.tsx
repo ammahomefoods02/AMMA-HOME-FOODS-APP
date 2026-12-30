@@ -442,19 +442,23 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
       )}
 
       {showFirstRunGuide && user && !user.isAdmin && (
-        <div className="fixed inset-0 z-[150] flex items-end justify-center bg-black/50 p-4 sm:items-center">
-          <section role="dialog" aria-modal="true" aria-labelledby="ahf-guide-title" className="w-full max-w-md rounded-[1.8rem] bg-white p-5 shadow-2xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf4ec] text-[#39764d]"><ShoppingBag className="h-6 w-6" /></div>
-            <h2 id="ahf-guide-title" className="mt-3 text-center font-display text-xl font-bold text-[#293a30]">Welcome to Amma Home Foods</h2>
-            <p className="mt-1 text-center text-sm text-[#657268]">A quick guide to using the app</p>
-            <div className="mt-4 space-y-3 text-sm text-[#536159]">
-              <div className="flex gap-3"><Search className="mt-0.5 h-5 w-5 shrink-0 text-[#39764d]"/><p><b>Explore:</b> Browse pickles, snacks and sweets. Use Search to find a product.</p></div>
-              <div className="flex gap-3"><ShoppingBag className="mt-0.5 h-5 w-5 shrink-0 text-[#39764d]"/><p><b>Cart:</b> Choose product sizes and quantities, then add them to your cart.</p></div>
-              <div className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#39764d]"/><p><b>Checkout:</b> Add your delivery address and choose an available payment method.</p></div>
-              <div className="flex gap-3"><ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-[#39764d]"/><p><b>Orders:</b> View order status and delivery updates.</p></div>
-              <div className="flex gap-3"><UserRound className="mt-0.5 h-5 w-5 shrink-0 text-[#39764d]"/><p><b>Profile:</b> Manage your account, saved addresses and settings. Use Logout when you want to sign out.</p></div>
+        <div className="pointer-events-none fixed inset-x-3 bottom-20 z-[150] flex justify-center">
+          <section role="dialog" aria-modal="false" aria-labelledby="ahf-guide-title" className="pointer-events-auto max-h-[52dvh] w-full max-w-[340px] overflow-y-auto rounded-2xl border border-[#e5ebe4] bg-white/95 p-4 shadow-xl backdrop-blur-sm">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#edf4ec] text-[#39764d]"><ShoppingBag className="h-5 w-5" /></div>
+              <div className="min-w-0">
+                <h2 id="ahf-guide-title" className="font-display text-base font-bold text-[#293a30]">Welcome to Amma Home Foods</h2>
+                <p className="text-xs text-[#657268]">A quick guide to get started</p>
+              </div>
             </div>
-            <button type="button" onClick={finishFirstRunGuide} className="mt-5 min-h-12 w-full rounded-xl bg-[#1f5b3a] px-4 text-sm font-semibold text-white">Start exploring</button>
+            <div className="mt-3 space-y-2.5 text-xs leading-4 text-[#536159]">
+              <div className="flex gap-2.5"><Search className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]"/><p><b>Explore:</b> Browse pickles, snacks and sweets. Tap Search to find items.</p></div>
+              <div className="flex gap-2.5"><ShoppingBag className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]"/><p><b>Cart:</b> Select sizes and quantities, then add products.</p></div>
+              <div className="flex gap-2.5"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]"/><p><b>Checkout:</b> Enter your delivery address and choose payment.</p></div>
+              <div className="flex gap-2.5"><ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]"/><p><b>Orders:</b> Check order status and delivery updates.</p></div>
+              <div className="flex gap-2.5"><UserRound className="mt-0.5 h-4 w-4 shrink-0 text-[#39764d]"/><p><b>Profile:</b> Manage your account, addresses and settings.</p></div>
+            </div>
+            <button type="button" onClick={finishFirstRunGuide} className="mt-3 min-h-10 w-full rounded-xl bg-[#1f5b3a] px-4 text-sm font-semibold text-white">Start exploring</button>
           </section>
         </div>
       )}
