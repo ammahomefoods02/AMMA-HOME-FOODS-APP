@@ -11,6 +11,8 @@ import {
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { Geolocation } from "@capacitor/geolocation";
+import { WifiOff, X, Navigation } from "lucide-react";
 
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -71,6 +73,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return user ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
+function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">Loading your secure session...</div>;
+  return user ? <Navigate to={user.isAdmin ? "/admin" : "/home"} replace /> : <>{children}</>;
+}
+
 function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,6 +88,82 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
   const [pushPermission, setPushPermission] = useState<"prompt" | "denied" | "granted">("prompt");
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
+  const [networkIssue, setNetworkIssue] = useState("");
+  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
+
+
+
+  // Small, persistent network status banner. API failures also raise this event.
+  useEffect(() => {
+    const offline = () => setNetworkIssue("No internet connection. Please connect to Wi-Fi or mobile data and try again.");
+    const online = () => setNetworkIssue("");
+    const apiFailure = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail || {};
+      setNetworkIssue(detail.message || "Something went wrong connecting to Amma Home Foods. Check your internet connection and try again.");
+    };
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    const recovered = () => setNetworkIssue("");
+    window.addEventListener("ahf:network-error", apiFailure);
+    window.addEventListener("ahf:network-recovered", recovered);
+    if (!navigator.onLine) offline();
+    return () => {
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      window.removeEventListener("ahf:network-error", apiFailure);
+      window.removeEventListener("ahf:network-recovered", recovered);
+    };
+  }, []);
+
+
+  const checkLocationAccess = useCallback(async () => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !user?.id) return;
+    try {
+      const permission = await Geolocation.checkPermissions();
+      if (permission.location === "granted") {
+        await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+        setShowLocationPrompt(false);
+        setLocationMessage("");
+        return;
+      }
+      setShowLocationPrompt(true);
+      setLocationMessage("");
+    } catch {
+      setShowLocationPrompt(true);
+      setLocationMessage("Turn on your phone's Location setting, or continue by entering your delivery address manually.");
+    }
+  }, [user?.id]);
+
+  const requestLocationAccess = async () => {
+    setLocationBusy(true);
+    setLocationMessage("");
+    try {
+      let permission = await Geolocation.checkPermissions();
+      if (permission.location !== "granted") permission = await Geolocation.requestPermissions();
+      if (permission.location !== "granted") {
+        setLocationMessage("Location permission is not enabled. You can allow it in Android Settings or enter your delivery address manually.");
+        return;
+      }
+      await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+      setShowLocationPrompt(false);
+      setLocationMessage("");
+    } catch {
+      setLocationMessage("Your phone's Location setting may be turned off. Turn it on in Quick Settings, then try again. You can also enter your delivery address manually.");
+    } finally {
+      setLocationBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user?.id || user.isAdmin || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+    void checkLocationAccess();
+    const stateListener = CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) void checkLocationAccess();
+    });
+    return () => { void stateListener.then((handle) => handle.remove()); };
+  }, [user?.id, user?.isAdmin, checkLocationAccess]);
 
   useEffect(() => {
     // Create channels whose IDs match the FCM AndroidConfig channel_id values.
@@ -333,6 +417,28 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] w-full touch-pan-y">
+
+      {networkIssue && (
+        <div role="alert" className="fixed left-3 right-3 top-3 z-[160] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-red-800 shadow-lg">
+          <WifiOff className="h-5 w-5 shrink-0" />
+          <p className="min-w-0 flex-1 text-xs font-semibold leading-5">{networkIssue}</p>
+          <button type="button" aria-label="Dismiss network message" onClick={() => setNetworkIssue("")} className="rounded-full p-1"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {showLocationPrompt && user && !user.isAdmin && Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && (
+        <div className="fixed inset-0 z-[145] flex items-end justify-center bg-black/50 p-4 sm:items-center">
+          <section role="dialog" aria-modal="true" aria-labelledby="ahf-location-title" className="w-full max-w-md rounded-[1.8rem] bg-white p-6 shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#edf4ec] text-[#39764d]"><Navigation className="h-7 w-7"/></div>
+            <h2 id="ahf-location-title" className="mt-4 text-center font-display text-xl font-bold text-[#293a30]">Enable location for delivery</h2>
+            <p className="mt-2 text-center text-sm leading-6 text-[#657268]">Location can help confirm your delivery area and make address selection easier. Your location is not sent until you choose a location-based feature.</p>
+            {locationMessage && <p role="status" className="mt-3 rounded-xl bg-red-50 p-3 text-xs leading-5 text-red-700">{locationMessage}</p>}
+            <button type="button" disabled={locationBusy} onClick={() => void requestLocationAccess()} className="mt-5 min-h-12 w-full rounded-xl bg-[#1f5b3a] px-4 text-sm font-semibold text-white disabled:opacity-60">{locationBusy ? "Checking location…" : "Turn on location"}</button>
+            <button type="button" onClick={() => { setShowLocationPrompt(false); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#dfe5de] px-4 text-sm font-semibold text-[#536159]">Enter delivery address manually</button>
+          </section>
+        </div>
+      )}
+
       {showPushPrompt && Capacitor.isNativePlatform() && user?.id && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-4 sm:items-center">
           <section role="dialog" aria-modal="true" aria-labelledby="ahf-push-title" className="w-full max-w-md rounded-[1.8rem] bg-white p-6 shadow-2xl">
@@ -384,8 +490,8 @@ export default function App() {
               <BrowserRouter>
                 <AppSwipeWrapper>
                   <Routes>
-                    <Route path="/" element={<Login />} />
-                    <Route path="/login" element={<Login />} />
+                    <Route path="/" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
+                    <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
                     <Route path="/signup" element={<Signup />} />
                     <Route path="/verify-signup" element={<VerifySignup />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />

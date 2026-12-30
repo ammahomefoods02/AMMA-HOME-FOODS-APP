@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   frontend:
@@ -20,28 +20,65 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Discard stale lockfile before resolving patched dependency graph
+        run: rm -f package-lock.json
+      - name: Regenerate lockfile with secure dependency overrides
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Verify no vulnerable minimatch lock entries remain
+        run: |
+          node <<'NODE'
+          const lock = require('./package-lock.json');
+          const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
+            if (!path.endsWith('/minimatch')) return false;
+            const match = String(pkg.version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
+            return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
+          });
+          if (vulnerable.length) {
+            console.error('Vulnerable minimatch lock entries:', vulnerable.map(([path, pkg]) => `${path}: ${pkg.version}`).join('\\n'));
+            process.exit(1);
+          }
+          console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
+          NODE
       - name: Install dependencies
         run: npm ci
-      - name: Audit production dependencies
-        run: npm audit --audit-level=moderate
-      - name: Report dependency audit findings
-        run: |
-          npm audit --json > npm-audit-report.json || true
-          node -e 'const report = require("./npm-audit-report.json"); console.log("Vulnerability totals:", JSON.stringify(report.metadata?.vulnerabilities || {})); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { console.log([name, "severity=" + item.severity, "direct=" + item.isDirect, "range=" + item.range, "fixAvailable=" + JSON.stringify(item.fixAvailable)].join(" | ")); }'
-          npm audit fix --dry-run > npm-audit-fix-plan.txt 2>&1 || true
-          echo "Dry-run remediation plan (text output; no packages were changed):"
-          cat npm-audit-fix-plan.txt
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
+      - name: Audit dependencies (fail on any severity)
+        run: npm audit --audit-level=low
       - name: Lint
         run: npm run lint
       - name: Run tests
         run: npm test
       - name: Build production frontend
         run: npm run build
+      - name: Commit validated package lockfile for clean Cloudflare installs
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_BRANCH: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json; then
+            echo "Committed package-lock.json is already synchronized."
+            exit 0
+          fi
+          git add package-lock.json
+          git commit -m "chore: synchronize secure npm lockfile [skip ci]"
+          git push origin "HEAD:${TARGET_BRANCH}"
+      - name: Upload repaired package lock for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-repaired-package-lock
+          path: package-lock.json
+          if-no-files-found: error
 
   android-debug-build:
     name: Android debug APK build
@@ -83,8 +120,31 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Discard stale lockfile before resolving patched dependency graph
+        run: rm -f package-lock.json
+      - name: Regenerate lockfile with secure dependency overrides
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Verify no vulnerable minimatch lock entries remain
+        run: |
+          node <<'NODE'
+          const lock = require('./package-lock.json');
+          const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
+            if (!path.endsWith('/minimatch')) return false;
+            const match = String(pkg.version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
+            return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
+          });
+          if (vulnerable.length) {
+            console.error('Vulnerable minimatch lock entries:', vulnerable.map(([path, pkg]) => `${path}: ${pkg.version}`).join('\\n'));
+            process.exit(1);
+          }
+          console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
+          NODE
       - name: Install frontend dependencies
         run: npm ci
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
+      - name: Audit dependencies (fail on any severity)
+        run: npm audit --audit-level=low
       - name: Build web assets
         run: npm run build
       - name: Sync Capacitor Android project
@@ -121,6 +181,14 @@ jobs:
           echo "Gradle build still rate-limited after 3 attempts."
           exit 1
 
+      - name: Upload Android debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amma-home-foods-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   backend-syntax:
     name: Backend Python syntax
     runs-on: ubuntu-latest
@@ -134,3 +202,178 @@ jobs:
       - name: Compile backend modules
         run: python -m compileall -q backend
 
+  android-production-release:
+    name: Production-signed APK and AAB (v1.12)
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 56
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPECTED_APPLICATION_ID: com.ammahomepickles.app
+      EXPECTED_VERSION_CODE: "16"
+      EXPECTED_VERSION_NAME: "1.12"
+      EXPECTED_CERT_SHA256: "5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
+    steps:
+      - name: Checkout exact PR source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Validate existing production upload key
+        shell: bash
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          for name in ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required production signing secret: $name"
+              exit 1
+            fi
+          done
+          KEY_DIR="$RUNNER_TEMP/android-production-signing"
+          mkdir -p "$KEY_DIR"
+          chmod 700 "$KEY_DIR"
+          KEYSTORE_PATH="$KEY_DIR/upload-keystore.jks"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -v -keystore "$KEYSTORE_PATH" \
+            -storepass "$ANDROID_UPLOAD_STORE_PASSWORD" \
+            -alias "$ANDROID_UPLOAD_KEY_ALIAS" > "$KEY_DIR/certificate.txt"
+          ACTUAL_CERT="$(awk -F': ' '/SHA256:/{print $2; exit}' "$KEY_DIR/certificate.txt" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$ACTUAL_CERT" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Configured upload key does not match the established v1.10 signing certificate."
+            exit 1
+          fi
+          {
+            echo "ANDROID_UPLOAD_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_UPLOAD_STORE_PASSWORD=$ANDROID_UPLOAD_STORE_PASSWORD"
+            echo "ANDROID_UPLOAD_KEY_ALIAS=$ANDROID_UPLOAD_KEY_ALIAS"
+            echo "ANDROID_UPLOAD_KEY_PASSWORD=$ANDROID_UPLOAD_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Existing production signing certificate matched."
+
+      - name: Validate Google OAuth configuration
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_GOOGLE_CLIENT_ID//[[:space:]]/}" ]]; then
+            echo "::error::Missing repository variable VITE_GOOGLE_CLIENT_ID."
+            exit 1
+          fi
+          if [[ ! "$VITE_GOOGLE_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "::error::VITE_GOOGLE_CLIENT_ID has an invalid format."
+            exit 1
+          fi
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Build production frontend
+        env:
+          VITE_API_URL: https://api.ammahomepickles.in/api
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed release APK and AAB
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --console=plain assembleRelease bundleRelease
+
+      - name: Verify APK package, version, and production certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='$EXPECTED_APPLICATION_ID' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'" >/dev/null
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-signature.txt"
+          APK_CERT="$(awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature.txt" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$APK_CERT" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Release APK certificate does not match the existing production app."
+            exit 1
+          fi
+          echo "APK package, version and production certificate verified."
+          sha256sum "$APK"
+
+      - name: Verify AAB package, version, and production certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          jarsigner -verify "$AAB" >/dev/null
+          AAB_CERT="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$AAB_CERT" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::AAB certificate does not match the existing production upload key."
+            exit 1
+          fi
+          echo "AAB signature certificate verified."
+          sha256sum "$AAB"
+
+      - name: Upload production-signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: amma-home-foods-v1.12-production-signed-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload production-signed AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: amma-home-foods-v1.12-production-signed-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/android-production-signing"
