@@ -203,14 +203,14 @@ jobs:
         run: python -m compileall -q backend
 
   android-production-release:
-    name: Production-signed APK and AAB (v1.11)
+    name: Production-signed APK and AAB (v1.12)
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 56
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       EXPECTED_APPLICATION_ID: com.ammahomepickles.app
-      EXPECTED_VERSION_CODE: "15"
-      EXPECTED_VERSION_NAME: "1.11"
+      EXPECTED_VERSION_CODE: "16"
+      EXPECTED_VERSION_NAME: "1.12"
       EXPECTED_CERT_SHA256: "5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
     steps:
       - name: Checkout exact PR source
@@ -361,7 +361,7 @@ jobs:
       - name: Upload production-signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: amma-home-foods-v1.11-production-signed-apk
+          name: amma-home-foods-v1.12-production-signed-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -369,7 +369,7 @@ jobs:
       - name: Upload production-signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: amma-home-foods-v1.11-production-signed-aab
+          name: amma-home-foods-v1.12-production-signed-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
