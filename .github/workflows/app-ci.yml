@@ -28,14 +28,42 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Audit production dependencies
-        run: npm audit --audit-level=moderate
-      - name: Report dependency audit findings
+        id: dependency_audit
+        shell: bash
         run: |
-          npm audit --json > npm-audit-report.json || true
-          node -e 'const report = require("./npm-audit-report.json"); console.log("Vulnerability totals:", JSON.stringify(report.metadata?.vulnerabilities || {})); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { console.log([name, "severity=" + item.severity, "direct=" + item.isDirect, "range=" + item.range, "fixAvailable=" + JSON.stringify(item.fixAvailable)].join(" | ")); }'
+          set +e
+          npm audit --audit-level=moderate --json > npm-audit-report.json
+          audit_exit=$?
+          echo "audit_exit=$audit_exit" >> "$GITHUB_OUTPUT"
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit-report.json", "utf8"));
+          console.log("Dependency audit totals:", JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log([
+              "PACKAGE=" + name,
+              "SEVERITY=" + item.severity,
+              "DIRECT=" + item.isDirect,
+              "INSTALLED_RANGE=" + item.range,
+              "FIX_AVAILABLE=" + JSON.stringify(item.fixAvailable),
+              "VIA=" + JSON.stringify(item.via)
+            ].join(" | "));
+          }
+          NODE
           npm audit fix --dry-run > npm-audit-fix-plan.txt 2>&1 || true
-          echo "Dry-run remediation plan (text output; no packages were changed):"
+          echo "Dry-run remediation plan (no package files were changed):"
           cat npm-audit-fix-plan.txt
+          exit 0
+      - name: Enforce dependency audit gate
+        if: always()
+        env:
+          AUDIT_EXIT: ${{ steps.dependency_audit.outputs.audit_exit }}
+        run: |
+          if [ "$AUDIT_EXIT" != "0" ]; then
+            echo "Dependency audit failed (npm exit code: $AUDIT_EXIT). Review the package findings above."
+            exit 1
+          fi
+          echo "Dependency audit passed."
       - name: Lint
         run: npm run lint
       - name: Run tests
