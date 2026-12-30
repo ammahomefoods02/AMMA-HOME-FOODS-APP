@@ -106,12 +106,15 @@ function AppSwipeWrapper({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("offline", offline);
     window.addEventListener("online", online);
+    const recovered = () => setNetworkIssue("");
     window.addEventListener("ahf:network-error", apiFailure);
+    window.addEventListener("ahf:network-recovered", recovered);
     if (!navigator.onLine) offline();
     return () => {
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
       window.removeEventListener("ahf:network-error", apiFailure);
+      window.removeEventListener("ahf:network-recovered", recovered);
     };
   }, []);
 
