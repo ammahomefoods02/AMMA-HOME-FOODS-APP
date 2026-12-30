@@ -45,6 +45,7 @@ export default function Profile() {
   const [androidPushEnabled, setAndroidPushEnabled] = useState(false);
   const [marketingPushOptIn, setMarketingPushOptIn] = useState(false);
   const [appVersion, setAppVersion] = useState("1.7 (11)");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -175,6 +176,32 @@ export default function Profile() {
     } catch (error) {
       setMarketingPushOptIn(previous);
       setPushState(error instanceof Error ? error.message : "Unable to update notification preferences.");
+    }
+  };
+
+  const deleteAccount = async () => {
+    const confirmed = window.confirm(
+      "Permanently delete your Amma Home Foods account? Your saved addresses, profile details, device registrations and notifications will be deleted. Completed order records may be retained in anonymized form where legally required. This cannot be undone."
+    );
+    if (!confirmed || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      await apiJson("/auth/account/delete", {
+        method: "POST",
+        body: JSON.stringify({ confirmation: "DELETE" }),
+      });
+      localStorage.removeItem("ahf_pending_razorpay_order");
+      localStorage.removeItem("ahf:payment-recovery");
+      await logout();
+      toast({ title: "Your account has been deleted" });
+      navigate("/home", { replace: true });
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Unable to delete your account. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -626,6 +653,24 @@ export default function Profile() {
             }
           )}
         </div>
+
+        <section className="mt-5 rounded-2xl border border-red-200 bg-white p-4">
+          <p className="text-sm font-bold text-red-700">Delete account</p>
+          <p className="mt-1 text-xs leading-5 text-[#7b857d]">
+            Permanently remove your customer account and saved personal information. Completed transaction records may be retained in anonymized form where legally required. Active orders must be completed or cancelled first.
+          </p>
+          <button
+            type="button"
+            onClick={() => void deleteAccount()}
+            disabled={deletingAccount}
+            className="mt-3 min-h-[46px] w-full rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 disabled:opacity-60"
+          >
+            {deletingAccount ? "Deleting account…" : "Delete my account"}
+          </button>
+          <p className="mt-2 text-[10px] leading-4 text-[#858f88]">
+            You can also read the <a href="https://www.ammahomepickles.in/delete-account" className="font-semibold text-[#39764d] underline">account deletion instructions</a>.
+          </p>
+        </section>
 
         <button
           type="button"
