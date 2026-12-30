@@ -25,10 +25,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Discard stale lockfile before resolving patched dependency graph
+        run: rm -f package-lock.json
       - name: Regenerate lockfile with secure dependency overrides
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Refresh patched minimatch transitive lock entries
-        run: npm update minimatch --package-lock-only --ignore-scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
@@ -104,10 +104,10 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Discard stale lockfile before resolving patched dependency graph
+        run: rm -f package-lock.json
       - name: Regenerate lockfile with secure dependency overrides
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Refresh patched minimatch transitive lock entries
-        run: npm update minimatch --package-lock-only --ignore-scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
