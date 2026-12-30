@@ -185,12 +185,32 @@ export async function apiFetch(
     if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
   }
 
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    method,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...options,
+      method,
+      headers,
+      credentials: "include",
+    });
+  } catch (error) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ahf:network-error", {
+        detail: { message: navigator.onLine
+          ? "Something went wrong connecting to Amma Home Foods. Check your internet or Wi-Fi and try again."
+          : "No internet connection. Please connect to Wi-Fi or mobile data and try again." },
+      }));
+    }
+    throw error;
+  }
+
+  if (response.ok && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("ahf:network-recovered"));
+  } else if (response.status >= 500 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("ahf:network-error", {
+      detail: { message: "Amma Home Foods is temporarily unavailable. Please try again in a moment." },
+    }));
+  }
 
   let responseData: unknown = null;
   try {
