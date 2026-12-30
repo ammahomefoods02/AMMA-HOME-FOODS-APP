@@ -181,6 +181,14 @@ jobs:
           echo "Gradle build still rate-limited after 3 attempts."
           exit 1
 
+      - name: Upload Android debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amma-home-foods-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   backend-syntax:
     name: Backend Python syntax
     runs-on: ubuntu-latest
