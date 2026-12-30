@@ -29,15 +29,13 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Refresh patched minimatch transitive lock entries
         run: npm update minimatch --package-lock-only --ignore-scripts
-      - name: Apply compatible security updates to lockfile
-        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
           const lock = require('./package-lock.json');
           const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
             if (!path.endsWith('/minimatch')) return false;
-            const match = String(pkg.version || '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+            const match = String(pkg.version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
             return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
           });
           if (vulnerable.length) {
@@ -46,6 +44,8 @@ jobs:
           }
           console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
           NODE
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
       - name: Install dependencies
         run: npm ci
       - name: Audit dependencies (fail on any severity)
@@ -108,15 +108,13 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Refresh patched minimatch transitive lock entries
         run: npm update minimatch --package-lock-only --ignore-scripts
-      - name: Apply compatible security updates to lockfile
-        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Verify no vulnerable minimatch lock entries remain
         run: |
           node <<'NODE'
           const lock = require('./package-lock.json');
           const vulnerable = Object.entries(lock.packages || {}).filter(([path, pkg]) => {
             if (!path.endsWith('/minimatch')) return false;
-            const match = String(pkg.version || '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);
+            const match = String(pkg.version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
             return match && Number(match[1]) === 11 && Number(match[2]) === 0 && Number(match[3]) <= 24;
           });
           if (vulnerable.length) {
@@ -125,6 +123,8 @@ jobs:
           }
           console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
           NODE
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
       - name: Install frontend dependencies
         run: npm ci
       - name: Audit dependencies (fail on any severity)
