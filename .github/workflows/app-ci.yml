@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   frontend:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -56,6 +58,20 @@ jobs:
         run: npm test
       - name: Build production frontend
         run: npm run build
+      - name: Commit validated package lockfile for clean Cloudflare installs
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_BRANCH: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json; then
+            echo "Committed package-lock.json is already synchronized."
+            exit 0
+          fi
+          git add package-lock.json
+          git commit -m "chore: synchronize secure npm lockfile [skip ci]"
+          git push origin "HEAD:${TARGET_BRANCH}"
       - name: Upload repaired package lock for review
         if: always()
         uses: actions/upload-artifact@v4
