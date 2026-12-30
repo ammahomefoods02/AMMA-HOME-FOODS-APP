@@ -1,4 +1,4 @@
-name: Build Signed Android v1.11 APK and AAB
+name: Build Signed Android v1.12 APK and AAB
 
 on:
   push:
@@ -11,25 +11,25 @@ on:
       - "capacitor.config.ts"
       - "package.json"
       - "package-lock.json"
-      - ".github/workflows/android-release-v1.11.yml"
+      - ".github/workflows/android-release-v1.12.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: signed-android-v1.11-release
+  group: signed-android-v1.12-release
   cancel-in-progress: false
 
 jobs:
   build-signed-release:
-    name: Build and verify production-signed v1.11 APK and AAB
+    name: Build and verify production-signed v1.12 APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       EXPECTED_APPLICATION_ID: com.ammahomepickles.app
-      EXPECTED_VERSION_CODE: "15"
-      EXPECTED_VERSION_NAME: "1.11"
+      EXPECTED_VERSION_CODE: "16"
+      EXPECTED_VERSION_NAME: "1.12"
       EXPECTED_CERT_SHA256: "5145AB2DF91686C80F099E3F346AB059E508875FF6713B840777EE6FD5134367"
     steps:
       - name: Checkout source
@@ -177,7 +177,7 @@ jobs:
       - name: Upload production-signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: amma-home-foods-android-v1.11-signed-apk
+          name: amma-home-foods-android-v1.12-signed-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -185,7 +185,7 @@ jobs:
       - name: Upload production-signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: amma-home-foods-android-v1.11-signed-aab
+          name: amma-home-foods-android-v1.12-signed-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
