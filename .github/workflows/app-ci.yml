@@ -44,10 +44,10 @@ jobs:
           }
           console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
           NODE
-      - name: Show resolved minimatch dependency tree
-        run: npm ls minimatch --all
       - name: Install dependencies
         run: npm ci
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
       - name: Audit dependencies (fail on any severity)
         run: npm audit --audit-level=low
       - name: Lint
@@ -123,10 +123,10 @@ jobs:
           }
           console.log('All minimatch lock entries are outside the affected 11.0.0–11.0.24 range.');
           NODE
-      - name: Show resolved minimatch dependency tree
-        run: npm ls minimatch --all
       - name: Install frontend dependencies
         run: npm ci
+      - name: Show resolved minimatch dependency tree
+        run: npm ls minimatch --all
       - name: Audit dependencies (fail on any severity)
         run: npm audit --audit-level=low
       - name: Build web assets
